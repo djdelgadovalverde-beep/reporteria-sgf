@@ -37,3 +37,13 @@ create policy rpt_manual_ins on public.rpt_manual for insert to authenticated wi
 create policy rpt_manual_upd on public.rpt_manual for update to authenticated using (public.rpt_role()='admin') with check (public.rpt_role()='admin');
 -- Rol "consulta" (solo lectura): usuario consulta@sgf.app con app_metadata.role = 'consulta'; lee rpt_config, rpt_sheets y rpt_manual.
 -- rpt_pw: copia de las contraseñas visible solo para el admin (se actualiza con rpt_set_password).
+
+-- Solicitudes de columnas calculadas (lector solicita; admin aprueba o rechaza)
+create table if not exists public.rpt_calc_req(
+  id bigserial primary key, calc jsonb not null, by_name text, by_role text,
+  status text not null default 'pendiente' check (status in ('pendiente','aprobada','rechazada')),
+  created_at timestamptz not null default now(), updated_at timestamptz not null default now());
+alter table public.rpt_calc_req enable row level security;
+create policy rpt_calc_req_read on public.rpt_calc_req for select to authenticated using (public.rpt_role() in ('lector','admin'));
+create policy rpt_calc_req_ins on public.rpt_calc_req for insert to authenticated with check (public.rpt_role() in ('lector','admin'));
+create policy rpt_calc_req_upd on public.rpt_calc_req for update to authenticated using (public.rpt_role()='admin') with check (public.rpt_role()='admin');

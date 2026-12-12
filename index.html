@@ -134,7 +134,7 @@ th[data-sort]{cursor:pointer}th[data-sort]:hover{background:#e3eeee}details.lk s
     <button data-t="t6" disabled>3b · Rutero / ECM</button>
     <button data-t="t4" disabled>4 · Reporte</button>
     <button data-t="t7" disabled>5 · Publicar y accesos</button>
-    <button data-t="t8" disabled>6 · Modificaciones manuales</button>
+    <button data-t="t8" disabled>6 · Modificaciones y solicitudes</button>
   </nav>
 </header>
 <main>
@@ -863,7 +863,7 @@ async function loadFromSupa(){S.loading=true;try{return await _loadFromSupa()}fi
 async function _loadFromSupa(){
   gmsg('Cargando datos publicados…');
   const cfgs=await sb('rpt_config?select=key,value,updated_at');S.cfgAt=Object.fromEntries(cfgs.map(x=>[x.key,x.updated_at]));
-  await loadManual();const cm=Object.fromEntries(cfgs.map(x=>[x.key,x.value]));
+  await loadManual();await loadCalcReqs().catch(()=>{});const cm=Object.fromEntries(cfgs.map(x=>[x.key,x.value]));
   if(!cm.meta){throw new Error('Todavía no hay datos publicados. Ingresa como administrador para cargarlos.')}
   S.cfg=Object.assign({f:{},assign:null,labels:{}},cm.cfg||{});
   S.rut=cm.rutero?{rows:cm.rutero.rows||[],pdv:cm.rutero.pdv||[]}:{rows:[],pdv:[]};
@@ -881,7 +881,7 @@ async function _loadFromSupa(){
 function applyRole(){
   const adm=S.role==='admin';
   document.body.classList.toggle('viewer',!adm);
-  document.querySelectorAll('#nav button').forEach(b=>{b.style.display=(adm||b.dataset.t==='t4')?'':'none';if(adm&&b.dataset.t==='t8')b.disabled=false});if(adm)renderT8();
+  document.querySelectorAll('#nav button').forEach(b=>{b.style.display=(adm||b.dataset.t==='t4')?'':'none';if(adm&&b.dataset.t==='t8')b.disabled=false});if(adm){renderT8();loadCalcReqs().then(()=>renderT8()).catch(()=>{})}
   $('#btnSet').style.display=adm?'':'none';
   if(!adm){document.querySelectorAll('#nav button').forEach(x=>x.classList.toggle('on',x.dataset.t==='t4'));document.querySelectorAll('.tab').forEach(t=>t.classList.toggle('on',t.id==='t4'));renderT4()}
   if(!adm)setSave('');
@@ -999,6 +999,7 @@ function renderT8(){
   <div class="small mut" style="margin:6px 0">${list.length} registros</div>
   <div class="scroll"><table class="small"><tr><th>Registrado</th><th>Por</th><th>Campaña</th><th>Código</th><th>Local</th><th>Columna</th><th>Aplica</th><th>Valor</th><th>Observación</th><th>Estado</th><th></th></tr>
   ${list.map(x=>`<tr><td>${f(x.e.created_at)}${x.e.updated_at!==x.e.created_at&&x.e.updated_at>x.e.created_at?'<div class="mut">edit. '+f(x.e.updated_at)+'</div>':''}</td><td>${esc(x.e.by_name||'')}<div class="mut">${esc(x.e.by_role||'')}</div></td><td>${esc(bname(x.e.base))}</td><td>${esc(x.e.pid)}</td><td>${esc(x.name)}<div class="mut">${esc(x.cad)}</div></td><td>${esc(x.fi.label)}</td><td>${esc(x.e.dt)}</td><td style="background:#fff1a8"><b>${esc(x.e.val??'')}</b></td><td style="max-width:260px">${esc(x.e.obs||'')}</td><td>${x.rep?'<span class="pill">reemplazada</span>':'<span class="pill p-warn">vigente</span>'}</td><td style="white-space:nowrap"><button class="lnk" data-me="${x.e.id}">Editar</button> · <button class="lnk" data-md="${x.e.id}" style="color:var(--bad)">Eliminar</button></td></tr>`).join('')||'<tr><td colspan="11" class="mut">No hay modificaciones manuales.</td></tr>'}</table></div></div>`;
+  el.insertAdjacentHTML('afterbegin',calcReqCard());bindCalcReqs(el);
   const re=()=>renderT8();
   $('#m8q').onchange=e=>{F.q=e.target.value;re()};$('#m8b').onchange=e=>{F.base=e.target.value;re()};$('#m8s').onchange=e=>{F.st=e.target.value;re()};
   $('#m8x').onclick=()=>{const ws=XLSX.utils.aoa_to_sheet([['Registrado','Por','Rol','Campaña','Código','Local','Cadena','Columna','Aplica','Valor','Observación','Estado'],...list.map(x=>[f(x.e.created_at),x.e.by_name||'',x.e.by_role||'',bname(x.e.base),x.e.pid,x.name,x.cad,x.fi.label,x.e.dt,x.e.val||'',x.e.obs||'',x.rep?'reemplazada':'vigente'])]);const wb=XLSX.utils.book_new();XLSX.utils.book_append_sheet(wb,ws,'Manuales');XLSX.writeFile(wb,'modificaciones_manuales.xlsx')};
@@ -1025,11 +1026,46 @@ async function syncTick(){
       if(ch.length){const vals=await sb('rpt_config?select=key,value,updated_at&key=in.('+ch.join(',')+')');
         for(const v of vals){S.cfgAt[v.key]=v.updated_at;if(v.key==='cfg')S.cfg=Object.assign({f:{},assign:null,labels:{}},v.value||{});if(v.key==='rutero')S.rut={rows:(v.value||{}).rows||[],pdv:(v.value||{}).pdv||[]}}
         buildAssignments();indexBases();syncRender()}}
+    {const before=JSON.stringify([S.calcReqs.map(x=>x.id),S.tmpCalcs.map(x=>x.id)]);await loadCalcReqs();if(before!==JSON.stringify([S.calcReqs.map(x=>x.id),S.tmpCalcs.map(x=>x.id)]))syncRender()}
     if(S.manAt){const pg=await sb('rpt_manual?select=*&updated_at=gt.'+encodeURIComponent(S.manAt)+'&order=updated_at&limit=1000');
       if(pg.length){pg.forEach(x=>{if(x.deleted)S.manual.delete(x.id);else S.manual.set(x.id,x);if(x.updated_at>S.manAt)S.manAt=x.updated_at});syncRender()}}
   }catch(e){}finally{_syncBusy=false}
 }
 setInterval(syncTick,20000);document.addEventListener('visibilitychange',()=>{if(!document.hidden)syncTick()});
+
+/* ---------- columnas calculadas temporales y solicitudes ---------- */
+S.tmpCalcs=[];S.calcReqs=[];
+const MYREQ='rpt_my_calc_reqs';
+const myReqIds=()=>{try{return JSON.parse(localStorage.getItem(MYREQ))||[]}catch(e){return[]}};
+const setMyReqIds=a=>{try{localStorage.setItem(MYREQ,JSON.stringify(a))}catch(e){}};
+function keyLabel(k){
+  if(k.startsWith('calc|')){const c=[...(S.cfg.calcs||[]),...S.tmpCalcs].find(x=>x.id===k.slice(5));return c?c.label:k}
+  const i=k.indexOf('|');const base=k.slice(0,i),rest=k.slice(i+1);
+  if(rest.startsWith('asg|'))return bname(base)+' · '+rest.slice(4).split(' ·')[0];
+  const fx={_uni:'Locales',_con:'Con encuesta',_enc:'Encuestas'};if(fx[rest])return bname(base)+' · '+fx[rest];
+  return bname(base)+' · '+fieldInfo(base,k).label}
+const exprPretty=e=>String(e||'').replace(/\{([^}]+)\}/g,(m,k)=>'['+keyLabel(k)+']').replace(/&&/g,' Y ').replace(/\|\|/g,' O ');
+async function loadCalcReqs(){
+  if(S.role==='admin'){S.calcReqs=await sb('rpt_calc_req?select=*&status=eq.pendiente&order=id')}
+  else if(S.role==='lector'){const ids=myReqIds();if(!ids.length)return;
+    const rs=await sb('rpt_calc_req?select=id,calc,status&id=in.('+ids.join(',')+')');
+    const keep=[];rs.forEach(r=>{if(r.status==='pendiente'){keep.push(r.id);if(!S.tmpCalcs.some(c=>c.req===r.id))S.tmpCalcs.push(Object.assign({},r.calc,{id:'r'+r.id,tmp:true,req:r.id}))}else S.tmpCalcs=S.tmpCalcs.filter(c=>c.req!==r.id)});
+    setMyReqIds(keep)}}
+const tmpStore={get:()=>S.tmpCalcs,set:l=>{S.tmpCalcs=l.map(c=>Object.assign(c,{tmp:true}))},
+  extra:c=>c.req?'<span class="pill p-warn">pendiente de aprobación</span>':(S.role==='lector'?`<button class="lnk" data-rq="${c.id}">solicitar que se guarde</button>`:'<span class="pill">solo esta sesión</span>'),
+  bind:(root,redraw)=>root.querySelectorAll('[data-rq]').forEach(b=>b.onclick=async()=>{const c=S.tmpCalcs.find(x=>x.id===b.dataset.rq);if(!c)return;
+    let by=(()=>{try{return localStorage.getItem('rpt_by_name')||''}catch(e){return''}})();by=prompt('Tu nombre (para que el administrador sepa quién lo pidió):',by);if(by===null)return;by=by.trim().slice(0,100);try{localStorage.setItem('rpt_by_name',by)}catch(e){}
+    try{const o=await sb('rpt_calc_req',{method:'POST',headers:{Prefer:'return=representation'},body:JSON.stringify({calc:{label:c.label,expr:c.expr,fmt:c.fmt},by_name:by||null})});
+      c.req=o[0].id;setMyReqIds([...myReqIds(),c.req]);redraw();renderT4()}catch(e){alert('No se pudo enviar: '+sbMsg(e))}})};
+function calcReqCard(){
+  if(S.role!=='admin')return'';const f=t=>new Date(t).toLocaleString('es-EC',{dateStyle:'short',timeStyle:'short'});
+  return`<div class="card"><h2>Solicitudes de columnas calculadas (${S.calcReqs.length})</h2>${S.calcReqs.length?`<div class="scroll"><table class="small"><tr><th>Solicitado</th><th>Por</th><th>Nombre</th><th>Fórmula</th><th>Formato</th><th></th></tr>${S.calcReqs.map(r=>`<tr><td>${f(r.created_at)}</td><td>${esc(r.by_name||'')}</td><td><b>${esc(r.calc.label)}</b></td><td>${esc(exprPretty(r.calc.expr))}</td><td>${esc({num:'número',int:'entero',pct:'%',sino:'SI / NO'}[r.calc.fmt]||r.calc.fmt)}</td><td style="white-space:nowrap"><button class="b pri" data-rok="${r.id}">Aprobar</button> <button class="b" data-rno="${r.id}">Rechazar</button></td></tr>`).join('')}</table></div>`:'<div class="small mut">No hay solicitudes pendientes.</div>'}</div>`}
+function bindCalcReqs(el){
+  const upd=async(id,status)=>{await sb('rpt_calc_req?id=eq.'+id,{method:'PATCH',headers:{Prefer:'return=minimal'},body:JSON.stringify({status})});S.calcReqs=S.calcReqs.filter(x=>x.id!==id)};
+  el.querySelectorAll('[data-rok]').forEach(b=>b.onclick=async()=>{const r=S.calcReqs.find(x=>x.id===+b.dataset.rok);if(!r)return;
+    try{S.cfg.calcs=S.cfg.calcs||[];S.cfg.calcs.push({id:'c'+Date.now(),label:String(r.calc.label).slice(0,80),expr:String(r.calc.expr),fmt:r.calc.fmt||'num'});saveCfg();await upd(r.id,'aprobada');renderT8();renderT4()}catch(e){alert('No se pudo aprobar: '+sbMsg(e))}});
+  el.querySelectorAll('[data-rno]').forEach(b=>b.onclick=async()=>{if(!confirm('¿Rechazar esta solicitud?'))return;try{await upd(+b.dataset.rno,'rechazada');renderT8()}catch(e){alert('No se pudo rechazar: '+sbMsg(e))}});
+}
 
 /* ---------- 7 · publicar y accesos (solo admin) ---------- */
 const chunkRows=(rows)=>{const out=[];let cur=[],sz=0;for(const r of rows){let x=r.length;while(x>0&&(r[x-1]===null||r[x-1]===''||r[x-1]===undefined))x--;const rr=r.slice(0,x);const l=JSON.stringify(rr).length;if(cur.length&&(sz+l>900000||cur.length>=1500)){out.push(cur);cur=[];sz=0}cur.push(rr);sz+=l}if(cur.length)out.push(cur);return out.length?out:[[]]};
@@ -1254,7 +1290,8 @@ function setItemShow(B,it,val){
 /* ===== editor de columnas calculadas (se usa en Reporte y en Campos y reglas) ===== */
 function calcDialog(ctx){
   const numCols=ctx.numCols,numOf=Object.fromEntries(numCols.map(c=>[c.key,c.num]));
-  let list=JSON.parse(JSON.stringify(S.cfg.calcs||[]));
+  let list=JSON.parse(JSON.stringify(ctx.store?ctx.store.get():(S.cfg.calcs||[])));
+  const commit=l=>{if(ctx.store)ctx.store.set(l);else{S.cfg.calcs=l;saveCfg()}};
   let cur=ctx.editId?list.find(x=>x.id===ctx.editId):null;
   const toUi=e=>e.replace(/\{([^}]+)\}/g,(m,k)=>numOf[k]?'C'+numOf[k]:'?');
   const toStore=e=>e.replace(/C(\d+)/g,(m,n)=>{const c=numCols[+n-1];return c?'{'+c.key+'}':'?'});
@@ -1262,8 +1299,8 @@ function calcDialog(ctx){
   const draw=()=>{
     $('#dlgT').textContent='Columnas calculadas'+(ctx.base?' · '+ctx.base:'');
     const mine=list.filter(c=>ctx.base?c.base===ctx.base:true);
-    $('#dlgB').innerHTML=`<p class="small mut">Usa los códigos <b>C#</b> (ej. <code>C3-C4</code>, <code>C2/C5*100</code>). <code>TOT(C2)</code> = total de esa columna. Operadores: + − × ÷ y paréntesis. Para condiciones usa <code>&gt; &lt; &gt;= &lt;= = ≠</code> y <b>Y</b> / <b>O</b> (ej. <code>C3>=C4</code>, <code>C3>0 Y C4>0</code>) con formato “Condición → SI / NO”.${ctx.base?' Esta columna queda dentro de la campaña <b>'+esc(ctx.base)+'</b> y se ordena en la lista de columnas.':' Esta columna es general y se ve al final de la tabla.'}</p>
-    ${mine.length?`<div class="small" style="margin-bottom:10px">${mine.map(c=>`<div style="display:flex;gap:8px;align-items:center;margin-bottom:3px"><b>ƒ ${esc(c.label)}</b> <code>${esc(toUi(c.expr))}</code> ${compileCalc(c,numOf)?'':'<span class="pill p-warn">columnas no disponibles aquí</span>'}<span style="margin-left:auto"><button class="lnk" data-e="${c.id}">editar</button> · <button class="lnk" data-d="${c.id}">quitar</button></span></div>`).join('')}</div>`:''}
+    $('#dlgB').innerHTML=`<p class="small mut">Usa los códigos <b>C#</b> (ej. <code>C3-C4</code>, <code>C2/C5*100</code>). <code>TOT(C2)</code> = total de esa columna. Operadores: + − × ÷ y paréntesis. Para condiciones usa <code>&gt; &lt; &gt;= &lt;= = ≠</code> y <b>Y</b> / <b>O</b> (ej. <code>C3>=C4</code>, <code>C3>0 Y C4>0</code>) con formato “Condición → SI / NO”.${ctx.base?' Esta columna queda dentro de la campaña <b>'+esc(ctx.base)+'</b> y se ordena en la lista de columnas.':' Esta columna es general y se ve al final de la tabla.'}${ctx.store?' <b>Solo se ve en esta sesión</b> y se pierde al recargar.'+(S.role==='lector'?' Si quieres que quede para todos, usa “solicitar que se guarde”: el administrador la revisa y la aprueba.':''):''}</p>
+    ${mine.length?`<div class="small" style="margin-bottom:10px">${mine.map(c=>`<div style="display:flex;gap:8px;align-items:center;margin-bottom:3px"><b>ƒ ${esc(c.label)}</b> <code>${esc(toUi(c.expr))}</code> ${compileCalc(c,numOf)?'':'<span class="pill p-warn">columnas no disponibles aquí</span>'}<span style="margin-left:auto">${ctx.store&&ctx.store.extra?ctx.store.extra(c)+' · ':''}${c.req?'':`<button class="lnk" data-e="${c.id}">editar</button> · `}<button class="lnk" data-d="${c.id}">quitar</button></span></div>`).join('')}</div>`:''}
     <div class="rule"><div class="r"><label>Nombre<input type="text" id="cName" value="${esc(cur?cur.label:'')}" placeholder="Ej. Diferencia vs stock" style="width:220px"></label>
      <label>Formato<select id="cFmt"><option value="num" ${cur&&cur.fmt==='num'?'selected':''}>Número</option><option value="int" ${cur&&cur.fmt==='int'?'selected':''}>Entero</option><option value="pct" ${cur&&cur.fmt==='pct'?'selected':''}>Porcentaje %</option><option value="sino" ${cur&&cur.fmt==='sino'?'selected':''}>Condición → SI / NO</option></select></label></div>
      <div class="r"><label>Plantilla<select id="cTpl"><option value="">— libre —</option><option value="sum">A + B (suma)</option><option value="sub">A − B (resta)</option><option value="mul">A × B</option><option value="div">A ÷ B</option><option value="pct">A como % de B</option><option value="w">Peso de A sobre el total de A</option><option value="ge">A ≥ B → SI / NO</option><option value="le">A ≤ B → SI / NO</option><option value="eq">A = B → SI / NO</option><option value="gt0">A > 0 → SI / NO</option></select></label>
@@ -1282,7 +1319,8 @@ function calcDialog(ctx){
     ex.oninput=prev;$('#cFmt').onchange=prev;
     ['cTpl','cA','cB'].forEach(i=>$('#'+i).onchange=()=>{fill();prev()});prev();
     $('#dlgB').querySelectorAll('[data-e]').forEach(b=>b.onclick=()=>{cur=list.find(x=>x.id===b.dataset.e);draw()});
-    $('#dlgB').querySelectorAll('[data-d]').forEach(b=>b.onclick=()=>{list=list.filter(x=>x.id!==b.dataset.d);S.cfg.calcs=list;saveCfg();ctx.done();draw()});
+    if(ctx.store&&ctx.store.bind)ctx.store.bind($('#dlgB'),()=>{list=JSON.parse(JSON.stringify(ctx.store.get()));draw()});
+    $('#dlgB').querySelectorAll('[data-d]').forEach(b=>b.onclick=()=>{list=list.filter(x=>x.id!==b.dataset.d);commit(list);ctx.done();draw()});
   };
   draw();
   $('#dlgF').innerHTML='<button class="b" onclick="dlg.close()">Cerrar</button><button class="b pri" id="cSave">Guardar columna</button>';
@@ -1291,10 +1329,10 @@ function calcDialog(ctx){
     if(!label||!ui){alert('Pon un nombre y una fórmula');return}
     const expr=toStore(ui);const fn=compileCalc({expr},numOf);
     if(!fn||expr.includes('?')){alert('Fórmula inválida. '+(expr.includes('?')?'Usas una columna C# que no existe (hay de C1 a C'+numCols.length+').':'Usa C#, números, "SI"/"NO", + - * / ( ) > < >= <= = ≠, Y, O, || , && y TOT(C#).'));return}
-    const obj={id:cur?cur.id:'c'+Date.now(),label,expr,fmt:$('#cFmt').value};
+    const obj={id:cur?cur.id:(ctx.store?'t':'c')+Date.now(),label,expr,fmt:$('#cFmt').value};
     const bs=cur?cur.base:ctx.base;if(bs)obj.base=bs;
     const i=list.findIndex(x=>x.id===obj.id);if(i>=0)list[i]=obj;else list.push(obj);
-    S.cfg.calcs=list;saveCfg();dlg.close();ctx.done()};
+    commit(list);dlg.close();ctx.done()};
   dlg.showModal();
 }
 
@@ -1355,7 +1393,7 @@ function renderT4(){
       }
     });
   });
-  (S.cfg.calcs||[]).filter(cc=>!cc.base).forEach(cc=>{cols.push({key:'calc|'+cc.id,kind:'calc',cc,label:cc.label,numeric:false,k:-1,num:0})});
+  (S.cfg.calcs||[]).filter(cc=>!cc.base).concat(S.role==='admin'?[]:S.tmpCalcs).forEach(cc=>{cols.push({key:'calc|'+cc.id,kind:'calc',cc,label:cc.label,numeric:false,k:-1,num:0})});
   cols.forEach(c=>{if(c.kind==='calc'){c.fn=compileCalc(c.cc,numOf);c.na=!c.fn;if(!c.fn)c.fn=()=>NaN}});
   {let pk=null;cols.forEach(c=>{if(c.hidden)return;c.first=(c.k!==pk);pk=c.k})}
   const bl=col=>multi&&col.first?' style="border-left:2px solid var(--acc2)"':'';
@@ -1411,12 +1449,12 @@ function renderT4(){
     <label>Regional<select id="rReg"><option value="">todas</option>${regs.map(r=>`<option ${R.reg===r?'selected':''}>${r}</option>`).join('')}</select></label>
     ${R.view==='loc'?`<label>Cadena<select id="rCad"><option value="">todas</option>${cads.slice(0,60).map(r=>`<option ${R.cad===r?'selected':''}>${esc(r)}</option>`).join('')}</select></label><label>Buscar local<input type="text" id="rQ" value="${esc(R.q)}" style="width:160px"></label><label style="flex-direction:row;align-items:center;gap:5px;color:var(--ink)"><input type="checkbox" id="rBad" ${R.bad?'checked':''}> solo incumplimientos</label>`:''}
     <label>Ordenar por<select id="rSortK"><option value="">— orden por defecto —</option>${fixedH.map((t,i)=>`<option value="${fixedK[i]}" ${sk&&sk.k===fixedK[i]?'selected':''}>${t}</option>`).join('')}${cols.filter(c=>!c.hidden&&c.kind!=='nodata').map(c=>`<option value="${esc(c.key)}" ${sk&&sk.k===c.key?'selected':''}>${esc((multi&&c.k>=0?bname(results[c.k].B.name)+' · ':'')+String(c.label).slice(0,40))}</option>`).join('')}</select></label><div class="seg" style="align-self:flex-end"><button id="rSortA" class="${sk&&sk.d>0?'on':''}" title="Ascendente">▲ Asc</button><button id="rSortD" class="${sk&&sk.d<0?'on':''}" title="Descendente">▼ Desc</button></div>
-    <span style="margin-left:auto"></span><button class="b" id="rCsv">Exportar CSV</button><button class="b pri" id="rXls">Exportar Excel</button></div>
+    <span style="margin-left:auto"></span><button class="b" id="rCalc">ƒ Columna calculada</button><button class="b" id="rCsv">Exportar CSV</button><button class="b pri" id="rXls">Exportar Excel</button></div>
     <div class="small mut" style="margin-bottom:8px">${hiddenN.length?`<span class="pill p-warn">Sin datos en este periodo, ocultas: ${hiddenN.map(esc).join(', ')}</span> `:''}${rows.length} locales · ${esc(plabel)} · qué columnas se ven y su orden se define en “Campos y reglas”</div>`;
   // ---- cabecera
   const sortTh=(html,key)=>html.replace(/^<th/,`<th data-sort="${esc(key)}" title="Clic para ordenar ▲▼"`).replace(/<\/th>$/,arrow(key)+'</th>');
   const thOf0=col=>{
-    if(col.kind==='calc')return`<th class="num"${bl(col)} style="background:#fdf5e4" ${col.na?'title="usa una columna que no está visible en esta vista"':''}><span class="fx">ƒ </span>${esc(col.cc.label)}</th>`;
+    if(col.kind==='calc')return`<th class="num"${bl(col)} style="background:#fdf5e4" ${col.na?'title="usa una columna que no está visible en esta vista"':''}><span class="fx">ƒ </span>${esc(col.cc.label)}${col.cc.tmp?`<span class="pill p-warn" style="display:block;font-size:10px;margin-top:2px">${col.cc.req?'pendiente':'temporal'}</span>`:''}</th>`;
     if(col.kind==='cob'||col.kind==='last')return`<th class="num"${bl(col)}>${esc(col.label)}</th>`;
     return`<th class="num"${bl(col)} title="${esc(col.f?col.f.name:col.label)}">${col.num?`<span class="cn">C${col.num}</span> `:''}${esc(String(col.label).slice(0,36))}${col.kind==='field'?`<span class="sub1">${col.c.type==='sino'?'SI/NO':AGGL[col.c.agg]||''}${col.c.rules.length?' · regla':''}</span>`:''}</th>`};
   const thOf=col=>sortTh(thOf0(col),col.key);
@@ -1565,6 +1603,7 @@ function renderT4(){
     const a=document.createElement('a');a.href=URL.createObjectURL(new Blob(['﻿'+csv],{type:'text/csv'}));a.download='reporte_'+R.bases.join('+').replace(/\W+/g,'_').slice(0,60)+'.csv';a.click()};
   $('#rXls').onclick=()=>{const ws=XLSX.utils.aoa_to_sheet([csvH,...csvB]);const wb=XLSX.utils.book_new();XLSX.utils.book_append_sheet(wb,ws,'Reporte');
     XLSX.writeFile(wb,'reporte_'+R.bases.map(bname).join('+').replace(/\W+/g,'_').slice(0,60)+'.xlsx')};
+  $('#rCalc').onclick=()=>calcDialog(Object.assign(reportCtx(null),S.role==='admin'?{}:{store:tmpStore}));
   const reportCtx=editId=>({base:null,editId,done:re,
     numCols:cols.filter(c=>c.num).map(c=>({key:c.key,num:c.num,label:(multi&&c.k>=0?bname(results[c.k].B.name)+' · ':'')+c.label})),
     tv:()=>calcVec(evalGroup(rows))});
