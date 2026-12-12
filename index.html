@@ -828,6 +828,7 @@ async function sb(path,opt={}){
   const r=await fetch(SUPA_URL+'/rest/v1/'+path,{...opt,headers:{apikey:SUPA_KEY,Authorization:'Bearer '+t,'Content-Type':'application/json',...(opt.headers||{})}});
   if(!r.ok)throw new Error((await r.text()).slice(0,300));
   return r.status===204?null:r.json().catch(()=>null)}
+const sbMsg=e=>{try{const j=JSON.parse(e.message);return j.message||e.message}catch(x){return e.message}};
 const gmsg=t=>{const e=$('#gateMsg');if(e)e.textContent=t||''};
 async function loadFromSupa(){S.loading=true;try{return await _loadFromSupa()}finally{S.loading=false}}
 async function _loadFromSupa(){
@@ -949,7 +950,7 @@ function manualDialog(i){
     $('#muOk').disabled=true;
     try{const out=await sb('rpt_manual',{method:'POST',headers:{Prefer:'return=representation'},body:JSON.stringify(ch.map(c=>({base:B.name,pid:r.pid,uid:c.uid,val:c.val,obs:obs||null,dt,rids,by_name:by||null})))});
       (out||[]).forEach(x=>{S.manual.set(x.id,x);if(!S.manAt||x.updated_at>S.manAt)S.manAt=x.updated_at});dlg.close();renderT4();renderT8()}
-    catch(e){$('#muOk').disabled=false;$('#muErr').textContent='No se pudo guardar: '+((e.message.match(/"message":"([^"]+)/)||[0,e.message])[1])}};
+    catch(e){$('#muOk').disabled=false;$('#muErr').textContent='No se pudo guardar: '+(sbMsg(e))}};
   dlg.showModal();setTimeout(()=>{const x=$('#dlgB [data-mu="'+(ed.uid||'')+'"]')||$('#dlgB [data-mu]');x&&x.focus()},50);
 }
 /* pestaña admin: modificaciones manuales */
@@ -1082,7 +1083,7 @@ function renderT7(){
   const pwDraw=(show)=>document.querySelectorAll('[data-pwcur]').forEach(c=>{const t=c.dataset.pwcur;c.textContent=pwCur[t]==null?'(no registrada)':show[t]?pwCur[t]:'••••••••'});
   const shown={};pwLoad().then(()=>pwDraw(shown));
   document.querySelectorAll('[data-pwshow]').forEach(b=>b.onclick=()=>{const t=b.dataset.pwshow;shown[t]=!shown[t];b.textContent=shown[t]?'ocultar':'ver';pwDraw(shown)});
-  document.querySelectorAll('[data-pwgo]').forEach(b=>b.onclick=async()=>{const t=b.dataset.pwgo,id='pw_'+t,v=$('#'+id).value;try{await sb('rpc/rpt_set_password',{method:'POST',body:JSON.stringify({target:t,newpw:v})});$('#pwMsg').textContent='✔ Contraseña de '+PWN[t]+' actualizada';$('#'+id).value='';await pwLoad();pwDraw(shown)}catch(e){$('#pwMsg').textContent='⚠ '+(e.message.match(/"message":"([^"]+)/)||[0,e.message])[1]}});
+  document.querySelectorAll('[data-pwgo]').forEach(b=>b.onclick=async()=>{const t=b.dataset.pwgo,id='pw_'+t,v=$('#'+id).value;try{await sb('rpc/rpt_set_password',{method:'POST',body:JSON.stringify({target:t,newpw:v})});$('#pwMsg').textContent='✔ Contraseña de '+PWN[t]+' actualizada';$('#'+id).value='';await pwLoad();pwDraw(shown)}catch(e){$('#pwMsg').textContent='⚠ '+sbMsg(e)}});
 }
 
 /* ---------- 3 · locales y stock ---------- */
