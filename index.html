@@ -650,7 +650,8 @@ function renderT2(){
 function openRules(uid){
   const B=S.bases[S.sel.base];const f=B.fields.find(x=>x.uid===uid);const c=fieldCfg(f);
   const rules=JSON.parse(JSON.stringify(c.rules));
-  const cads=[...B.cads].sort((a,b)=>b[1]-a[1]).slice(0,14).map(x=>x[0]);
+  const cc=new Map();for(const pid of B.byPid.keys()){const k=(S.master.get(pid)||{}).cad||'';if(k)cc.set(k,(cc.get(k)||0)+1)}
+  const cads=[...cc].sort((a,b)=>b[1]-a[1]).slice(0,14).map(x=>x[0]);
   const caps=[...new Set(S.assign.filter(a=>a.link===B.name).flatMap(a=>a.valCols.map(v=>v.label)))];
   const draw=()=>{
     $('#dlgT').textContent='Validaciones · '+c.label;
@@ -696,10 +697,11 @@ function saveRut(){try{localStorage.setItem(RUT_KEY,JSON.stringify(S.rut))}catch
 const rutCad=r=>{if(r.cadena)return r.cadena;const p=S.pdvMap&&S.pdvMap.get(r.code);return p?(p.cadena||p.red||''):''};
 function applyRutero(){
   S.rutMap=new Map(S.rut.rows.map(r=>[r.code,r]));S.pdvMap=new Map();S.rut.pdv.forEach(p=>{if(p.code&&!S.pdvMap.has(p.code))S.pdvMap.set(p.code,p)});
-  for(const m of S.master.values()){delete m.ecm;delete m.dias;delete m.tipo;delete m.activo}
+  for(const m of S.master.values()){delete m.ecm;delete m.dias;delete m.tipo;delete m.activo;if(m.cadEnc!=null){m.cad=m.cadEnc;delete m.cadEnc}}
   for(const r of S.rut.rows){const p=S.pdvMap.get(r.code);let m=S.master.get(r.code);
     if(!m){m={pid:r.code,code:r.code,name:r.nombre||(p&&p.nombre)||r.cliente||r.code,cad:norm(r.cadena||(p&&(p.cadena||p.red))||''),reg:r.regional||(p&&p.regional)||'',ciu:r.ciudad||(p&&p.ciudad)||'',ts:0,fromRut:true};S.master.set(r.code,m)}
     m.ecm=r.ecm||'';m.dias=r.dias||'';m.tipo=r.tipo||'';
+    {const rc=norm(rutCad(r));if(rc){if(m.cadEnc==null)m.cadEnc=m.cad;m.cad=rc}}
     if(!m.name||m.name===m.code)m.name=r.nombre||(p&&p.nombre)||r.cliente||m.name;if(!m.cad)m.cad=norm(r.cadena||(p&&(p.cadena||p.red))||'');if(!m.reg)m.reg=r.regional||(p&&p.regional)||'';if(!m.ciu)m.ciu=r.ciudad||(p&&p.ciudad)||''}
   for(const [c,p] of S.pdvMap){const m=S.master.get(c);if(m){m.activo=p.activo;if(!m.cad&&(p.cadena||p.red))m.cad=norm(p.cadena||p.red);if(!m.reg&&p.regional)m.reg=p.regional;if(!m.ciu&&p.ciudad)m.ciu=p.ciudad}}
 }
@@ -1286,9 +1288,9 @@ function renderT4(){
   else if(R.pmode==='month'&&R.month){const [yy,mm]=R.month.split('-').map(Number);win={from:Date.UTC(yy,mm-1,1),to:Date.UTC(yy,mm,1)-1};plabel='mes '+R.month}
   else if(R.pmode==='range'){const a=Date.parse(R.d1+'T00:00:00Z'),b=Date.parse(R.d2+'T00:00:00Z');if(!isNaN(a)&&!isNaN(b)){win={from:Math.min(a,b),to:Math.max(a,b)+DAY-1};plabel=R.d1+' → '+R.d2}}
   const regs=['COSTA','SIERRA'];
-  const cadCnt=new Map();Bs.forEach(B=>B.cads.forEach((v,k)=>cadCnt.set(k,(cadCnt.get(k)||0)+v)));
-  const cads=[...cadCnt].sort((a,b)=>b[1]-a[1]).map(x=>x[0]).filter(Boolean);
   let results=Bs.map(B=>({B,res:compute(B,{win,univ:R.univ,reg:R.reg,cad:R.cad,ecm:R.ecm})}));
+  const cadCnt=new Map();(R.cad?Bs.map(B=>compute(B,{win,univ:R.univ,reg:R.reg,ecm:R.ecm})):results.map(x=>x.res)).forEach(res=>res.rows.forEach(r=>{const k=r.m.cad||'';cadCnt.set(k,(cadCnt.get(k)||0)+1)}));
+  const cads=[...cadCnt].sort((a,b)=>b[1]-a[1]).map(x=>x[0]).filter(Boolean);
   results.forEach(x=>{x.empty=!x.res.rows.some(r=>r.nrec>0)});
   const emptyNames=results.filter(x=>x.empty).map(x=>bname(x.B.name));
   if(emptyNames.length&&emptyNames.length<results.length)results=results.filter(x=>!x.empty);
