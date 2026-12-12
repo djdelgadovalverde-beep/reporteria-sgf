@@ -56,6 +56,7 @@ button.lnk{border:0;background:none;color:var(--acc);cursor:pointer;font:inherit
 .list button{display:block;width:100%;text-align:left;border:1px solid var(--line);background:#fff;border-radius:6px;padding:6px 9px;margin-bottom:5px;cursor:pointer;font:inherit}
 .list button.on{border-color:var(--acc);background:var(--acc2)}
 .list button small{display:block;color:var(--mut)}
+.man-c{background:#fff1a8!important;box-shadow:inset 0 0 0 1px #e7c84a}.ed-c{cursor:pointer}.ed-c:hover{outline:1px dashed #c9a400;outline-offset:-2px}
 .cell{border-radius:4px;padding:2px 6px;display:inline-block;min-width:34px;text-align:center;font-variant-numeric:tabular-nums}
 .c-ok{background:var(--okbg);color:var(--ok)}.c-bad{background:var(--badbg);color:var(--bad)}.c-none{color:var(--ink)}.c-na{color:#b3bac4}
 td.cc{text-align:center;white-space:nowrap}
@@ -103,8 +104,8 @@ th[data-sort]{cursor:pointer}th[data-sort]:hover{background:#e3eeee}details.lk s
     <button data-t="t3" disabled>3 · Locales y stock</button>
     <button data-t="t6" disabled>3b · Rutero / ECM</button>
     <button data-t="t4" disabled>4 · Reporte</button>
-    <button data-t="t5" disabled>5 · Modelo / Supabase</button>
-    <button data-t="t7" disabled>6 · Publicar y accesos</button>
+    <button data-t="t7" disabled>5 · Publicar y accesos</button>
+    <button data-t="t8" disabled>6 · Modificaciones manuales</button>
   </nav>
 </header>
 <main>
@@ -117,7 +118,6 @@ th[data-sort]{cursor:pointer}th[data-sort]:hover{background:#e3eeee}details.lk s
 </section>
 
 <section class="tab" id="t2">
-  <div class="msg small">Aquí defines <b>qué significa cada columna</b> y las <b>validaciones</b>: qué se muestra, cómo se agrega (última, suma, máx…), si cuenta la semana, y mínimos / máximos por cadena, regional o lista de locales. Se guarda en este navegador; puedes exportar/importar la configuración.</div>
   <div class="grid2"><div class="list" id="baseList"></div><div id="fieldPane"></div></div>
 </section>
 
@@ -126,6 +126,7 @@ th[data-sort]{cursor:pointer}th[data-sort]:hover{background:#e3eeee}details.lk s
 <section class="tab" id="t4"><div id="t4body"></div></section>
 <section class="tab" id="t5"><div id="t5body"></div></section>
 <section class="tab" id="t7"><div id="t7body"></div></section>
+<section class="tab" id="t8"><div id="t8body"></div></section>
 </main>
 
 <dialog id="dlg"><div class="hd"><span id="dlgT"></span><button class="b" onclick="dlg.close()">✕</button></div><div class="bd" id="dlgB"></div><div class="ft" id="dlgF"></div></dialog>
@@ -486,7 +487,7 @@ function compute(B,opt){
   const asgMap=new Map();links.forEach(a=>a.rows.forEach(r=>{if(!asgMap.has(r.pid))asgMap.set(r.pid,{});Object.assign(asgMap.get(r.pid),r.vals)}));
   const useAsg=opt.univ==='asig'||(opt.univ==='auto'&&links.length>0);
   const pids=new Set(opt.univ==='rut'?S.rut.rows.map(r=>r.code):useAsg?asgMap.keys():B.byPid.keys());
-  const out=[];
+  const out=[];const manB=manualIndex(B.name);
   const linked={};fields.forEach(({f})=>{linked[f.uid]=B.fields.filter(g=>!mem(f).some(m=>m.uid===g.uid)&&mem(f).some(m=>linkArr(fieldCfg(g).photo).includes(m.uid))).map(g=>({g,c:fieldCfg(g)}))});
   for(const pid of pids){
     const m=S.master.get(pid)||{pid,code:'',name:pid,cad:'',reg:'',ciu:''};
@@ -498,7 +499,9 @@ function compute(B,opt){
     const cells=fields.map(({f,c})=>{
       const recs=windowRecs(recsAll,c.week,opt.win);
       const ms=mem(f);const vals=recs.map(r=>{for(const m of ms){const v=cellVal(r.row[m.i],c.type);if(v!=null)return v}return null});
-      const val=aggregate(vals,c.agg,c.type);
+      let val=aggregate(vals,c.agg,c.type);const sval=val;
+      const man=pickManual(manB.get(pid+'|'+f.uid),recsAll,opt.win);
+      if(man)val=cellVal(man.val,c.type);
       let status='none',rule=null;
       if(c.rules.length){rule=c.rules.find(r=>ruleMatches(r,m,!!asg));if(rule){status=check(rule,val,asg);if(status==null)status='na'}}
       let info=null;
@@ -512,16 +515,17 @@ function compute(B,opt){
         }
         info={ts:r0.ts,id:r0.id,emp:r0.emp,n:recs.length,links:lnk,photos};
       }
-      return{val,status,rule,n:vals.filter(x=>x!=null).length,info,photo:info&&info.photos.length?info.photos[0].url:null};
+      return{val,sval,man,status,rule,n:vals.filter(x=>x!=null).length,info,photo:info&&info.photos.length?info.photos[0].url:null};
     });
+    const nman=cells.filter(x=>x.man).length;
     const last=inWk.length?inWk[inWk.length-1].ts:null;
-    out.push({pid,m,ecm:m.ecm||'',name:m.name,cad:cad||'(sin cadena)',reg,ciu:m.ciu,nrec:inWk.length,last,cells,asg});
+    out.push({pid,m,ecm:m.ecm||'',name:m.name,cad:cad||'(sin cadena)',reg,ciu:m.ciu,nrec:inWk.length,nman,last,cells,asg});
   }
   return{fields,rows:out,links,useAsg};
 }
 
 /* ============ render general ============ */
-function renderAll(){renderT1();renderT2();renderT3();renderT6();renderT4();renderT5();renderT7()}
+function renderAll(){renderT1();renderT2();renderT3();renderT6();renderT4();renderT5();renderT7();renderT8()}
 document.querySelectorAll('#nav button').forEach(b=>b.onclick=()=>{
   document.querySelectorAll('#nav button').forEach(x=>x.classList.toggle('on',x===b));
   document.querySelectorAll('.tab').forEach(t=>t.classList.toggle('on',t.id===b.dataset.t));
@@ -555,11 +559,6 @@ function renderT1(){
     h+=`<tr ${sh.kind==='base'&&!isOn(sh.name)?'style="opacity:.45"':''}><td class="cc">${sh.kind==='base'?`<input type="checkbox" data-on="${esc(sh.name)}" ${isOn(sh.name)?'checked':''} title="Activar / desactivar esta base">`:'<span class="mut">–</span>'}</td><td><b>${esc(sh.name)}</b></td><td><span class="pill p-${sh.kind}">${KINDL[sh.kind]}</span></td><td>${sh.hidden?'<span class="mut">oculta</span>':'sí'}</td><td class="num">${fmt(Math.max(0,sh.nrows))}</td><td class="num">${sh.ncols}</td><td class="small">${det}</td></tr>`;
   }
   h+=`</table></div></div>`;
-  h+=`<div class="card"><h2>Lo que se ve en tu archivo hoy</h2><ul class="obs small">
-   <li>Las <b>bases</b> (ocultas) son una fila por encuesta; las <b>vistas</b> repiten la misma estructura (Regional · tipo · código · PDV · bloques POP/Coolers/Rumas…) con fórmulas <code>COUNTIFS/SUMIFS</code> contra cada tabla, una semana a la vez.</li>
-   <li>Las hojas de <b>stock</b> (tia vasos, Destapadores, LISTO, STOCK I. en Supermaxi) son la lista de locales que <b>participan</b> con su cantidad fija — hoy viven aparte y se cruzan a mano. En la pestaña 3 se convierten en “asignaciones”.</li>
-   <li>Las fotos son URLs de Involves en columnas vecinas al dato; en la pestaña 2 se vinculan foto ↔ dato.</li>
-   <li>Hay <b>columnas desplazadas</b> (URL dentro de SI/NO, regional con decenas de valores, fechas como texto): se señalan en pestaña 2 y 5.</li></ul></div>`;
   $('#t1body').innerHTML=h;
   $('#t1body').querySelectorAll('[data-on]').forEach(c=>c.onchange=()=>toggleBase(c.dataset.on,c.checked));
 }
@@ -728,7 +727,7 @@ function importDialog(kind,rows,fname){
   const pick=re=>nh.findIndex(h=>re.test(h));
   const opts=(sel)=>`<option value="-1">— no usar —</option>`+hdr.map((h,i)=>`<option value="${i}" ${sel===i?'selected':''}>${colL(i)} · ${esc(h.slice(0,40))}</option>`).join('');
   $('#dlgT').textContent=(kind==='rutero'?'Cargar rutero':'Cargar informe de puntos de venta')+' · '+fname;
-  $('#dlgB').innerHTML=`<p class="small mut">${fmt(rows.length-1)} filas. Revisa qué columna es cada dato (ya las detecté por el nombre del encabezado).</p><div class="row" style="flex-wrap:wrap">${spec.map(([k,l,re])=>`<label>${l}<select data-m="${k}">${opts(pick(re))}</select></label>`).join('')}</div>
+  $('#dlgB').innerHTML=`<p class="small mut">${fmt(rows.length-1)} filas. Revisa qué columna es cada dato (detectadas por el nombre del encabezado).</p><div class="row" style="flex-wrap:wrap">${spec.map(([k,l,re])=>`<label>${l}<select data-m="${k}">${opts(pick(re))}</select></label>`).join('')}</div>
    <div class="row" style="margin-top:8px"><label style="flex-direction:row;gap:6px;align-items:center;color:var(--ink)"><input type="radio" name="imode" value="replace" checked> Reemplazar todo lo cargado</label><label style="flex-direction:row;gap:6px;align-items:center;color:var(--ink)"><input type="radio" name="imode" value="merge"> Agregar / actualizar por código</label></div>`;
   $('#dlgF').innerHTML='<button class="b" onclick="dlg.close()">Cancelar</button><button class="b pri" id="impOk">Cargar</button>';
   $('#impOk').onclick=()=>{
@@ -764,7 +763,7 @@ function renderT6(){
   if(R6.ecm)f=f.filter(([r])=>r!=='V'&&r.ecm===R6.ecm);if(R6.sin)f=f.filter(([r])=>r==='V'||!r.ecm);
   const PG=100,pages=Math.max(1,Math.ceil(f.length/PG));if(R6.page>=pages)R6.page=pages-1;
   const show=f.slice(R6.page*PG,R6.page*PG+PG);
-  let h=`<div class="msg small"><b>Rutero y asignación de ECM / mercaderista.</b> Carga el rutero (Excel o CSV) y el informe de puntos de venta (CSV de Involves). El rutero asigna a cada local su ECM; el informe de PDV completa la <b>cadena</b>, el nombre, la ciudad y si está activo (cruzando por código). Si un local no está en el informe, escribe su cadena a mano. Todo se puede editar aquí y se usa en el Reporte: vista <b>ECM</b>, filtro por ECM y universo “Locales del rutero”. Los datos se guardan en este navegador.</div>
+  let h=`
   <div class="card"><div class="row"><button class="b pri" id="ruLoad">⬆ Cargar rutero</button><button class="b" id="ruPdv">⬆ Cargar informe de PDV</button><button class="b" id="ruXls" ${rows.length?'':'disabled'}>⬇ Exportar rutero (Excel)</button><button class="b" id="ruClr" ${rows.length||pdv.length?'':'disabled'}>Borrar rutero</button><input type="file" id="ruFile" accept=".xlsx,.xls,.csv,.txt" hidden><input type="file" id="pdFile" accept=".xlsx,.xls,.csv,.txt" hidden></div>
   ${S.rutMsg?`<div class="small" style="margin-top:6px;color:var(--ok)">${esc(S.rutMsg)}</div>`:''}
   <div class="small mut" style="margin-top:6px">${fmt(rows.length)} locales en el rutero · ${ecms.length} ECM · <span class="${sinEcm?'pill p-warn':''}">${sinEcm} sin ECM</span> · <span class="${sinCad?'pill p-warn':''}">${sinCad} sin cadena</span> · ${missing.length?`<span class="pill p-warn">${fmt(missing.length)} locales no están en el rutero (${fmt(missing.length-missAsg)} de las encuestas${missAsg?`, ${fmt(missAsg)} de las listas de locales/stock`:''})</span> <button class="lnk" id="ruAddMiss">agregar todos</button>`:'todos los locales de las encuestas y de las listas de locales/stock están en el rutero'}${noCodeSurv?` <span class="mut">(+${fmt(noCodeSurv)} de las encuestas sin código, no se pueden cruzar)</span>`:''} · ${fmt(withSurv)} del rutero tienen encuestas en las bases · ${fmt(inPdv)} están en el informe de PDV (${fmt(pdv.length)} PDV cargados)</div></div>`;
@@ -811,15 +810,16 @@ async function sbLogin(role,pw){
   const j=await r.json().catch(()=>({}));
   if(!r.ok)throw new Error(/invalid/i.test(authErr(j))?'Contraseña incorrecta':authErr(j));
   S.ses={token:j.access_token,refresh:j.refresh_token,exp:Date.now()+(j.expires_in-60)*1000,role};
-  try{sessionStorage.setItem(SES_KEY,JSON.stringify(S.ses))}catch(e){}
+  try{localStorage.setItem(SES_KEY,JSON.stringify(S.ses))}catch(e){}
 }
 async function sbToken(){
   if(!S.ses)throw new Error('Sesión no iniciada');
   if(Date.now()<S.ses.exp)return S.ses.token;
+  try{const o=JSON.parse(localStorage.getItem(SES_KEY));if(o&&o.role===S.ses.role&&o.exp>Date.now()){S.ses=o;return o.token}}catch(e){}
   const r=await fetch(SUPA_URL+'/auth/v1/token?grant_type=refresh_token',{method:'POST',headers:{apikey:SUPA_KEY,'Content-Type':'application/json'},body:JSON.stringify({refresh_token:S.ses.refresh})});
-  const j=await r.json().catch(()=>({}));if(!r.ok){sessionStorage.removeItem(SES_KEY);throw new Error('La sesión venció; vuelve a ingresar')}
+  const j=await r.json().catch(()=>({}));if(!r.ok){try{const o=JSON.parse(localStorage.getItem(SES_KEY));if(o&&o.role===S.ses.role&&o.exp>Date.now()){S.ses=o;return o.token}}catch(e){}localStorage.removeItem(SES_KEY);throw new Error('La sesión venció; vuelve a ingresar')}
   S.ses={...S.ses,token:j.access_token,refresh:j.refresh_token,exp:Date.now()+(j.expires_in-60)*1000};
-  try{sessionStorage.setItem(SES_KEY,JSON.stringify(S.ses))}catch(e){}return S.ses.token}
+  try{localStorage.setItem(SES_KEY,JSON.stringify(S.ses))}catch(e){}return S.ses.token}
 async function sb(path,opt={}){
   const t=await sbToken();
   const r=await fetch(SUPA_URL+'/rest/v1/'+path,{...opt,headers:{apikey:SUPA_KEY,Authorization:'Bearer '+t,'Content-Type':'application/json',...(opt.headers||{})}});
@@ -829,7 +829,8 @@ const gmsg=t=>{const e=$('#gateMsg');if(e)e.textContent=t||''};
 async function loadFromSupa(){S.loading=true;try{return await _loadFromSupa()}finally{S.loading=false}}
 async function _loadFromSupa(){
   gmsg('Cargando datos publicados…');
-  const cfgs=await sb('rpt_config?select=key,value');const cm=Object.fromEntries(cfgs.map(x=>[x.key,x.value]));
+  const cfgs=await sb('rpt_config?select=key,value,updated_at');S.cfgAt=Object.fromEntries(cfgs.map(x=>[x.key,x.updated_at]));
+  await loadManual();const cm=Object.fromEntries(cfgs.map(x=>[x.key,x.value]));
   if(!cm.meta){throw new Error('Todavía no hay datos publicados. Ingresa como administrador para cargarlos.')}
   S.cfg=Object.assign({f:{},assign:null,labels:{}},cm.cfg||{});
   S.rut=cm.rutero?{rows:cm.rutero.rows||[],pdv:cm.rutero.pdv||[]}:{rows:[],pdv:[]};
@@ -847,15 +848,15 @@ async function _loadFromSupa(){
 function applyRole(){
   const adm=S.role==='admin';
   document.body.classList.toggle('viewer',!adm);
-  document.querySelectorAll('#nav button').forEach(b=>{b.style.display=(adm||b.dataset.t==='t4')?'':'none'});
+  document.querySelectorAll('#nav button').forEach(b=>{b.style.display=(adm||b.dataset.t==='t4')?'':'none';if(adm&&b.dataset.t==='t8')b.disabled=false});if(adm)renderT8();
   $('#btnSet').style.display=adm?'':'none';
   if(!adm){document.querySelectorAll('#nav button').forEach(x=>x.classList.toggle('on',x.dataset.t==='t4'));document.querySelectorAll('.tab').forEach(t=>t.classList.toggle('on',t.id==='t4'));renderT4()}
   if(!adm)setSave('');
   $('#hrole').textContent=adm?'Administrador':'';$('#hrole').style.display=adm?'':'none';
   $('#btnExitAdm').style.display=adm?'':'none';$('#btnLogout').style.display=S.role?'':'none';
 }
-const _saveCfg=saveCfg;saveCfg=function(){if(S.role==='lector')return;_saveCfg()};
-const _saveRut=saveRut;saveRut=function(){if(S.role==='lector')return;_saveRut()};
+const _saveCfg=saveCfg;saveCfg=function(){if(S.role&&S.role!=='admin')return;_saveCfg()};
+const _saveRut=saveRut;saveRut=function(){if(S.role&&S.role!=='admin')return;_saveRut()};
 async function enterAs(role,pw){
   await sbLogin(role,pw);S.role=role;$('#gate').style.display='none';
   if(!S.sheets.length||role==='lector'){
@@ -867,7 +868,7 @@ async function enterAs(role,pw){
   applyRole();
 }
 $('#gateGo').onclick=async()=>{const pw=$('#gatePw').value;if(!pw)return;$('#gateErr').textContent='';$('#gateGo').disabled=true;
-  try{await enterAs('lector',pw)}catch(e){$('#gateErr').textContent=e.message;$('#gateBox').style.display='block';$('#gateWait').style.display='none';$('#gate').style.display='flex'}
+  try{try{await enterAs('lector',pw)}catch(e){if(e.message!=='Contraseña incorrecta')throw e;await enterAs('consulta',pw)}}catch(e){$('#gateErr').textContent=e.message;$('#gateBox').style.display='block';$('#gateWait').style.display='none';$('#gate').style.display='flex'}
   $('#gateGo').disabled=false};
 $('#gatePw').onkeydown=e=>{if(e.key==='Enter')$('#gateGo').click()};
 // 3 clics en el título → clave de administrador
@@ -875,22 +876,127 @@ $('#gatePw').onkeydown=e=>{if(e.key==='Enter')$('#gateGo').click()};
   if(S.role==='admin')return;
   $('#dlgT').textContent='Acceso de administrador';$('#dlgB').innerHTML='<label>Contraseña de administrador<input type="password" id="admPw" style="width:100%" autocomplete="off"></label><div class="small" id="admErr" style="color:var(--bad);margin-top:6px"></div>';
   $('#dlgF').innerHTML='<button class="b" onclick="dlg.close()">Cancelar</button><button class="b pri" id="admGo">Entrar</button>';
-  const go=async()=>{$('#admErr').textContent='';const prev=S.ses;try{await sbLogin('admin',$('#admPw').value);if(prev&&prev.role==='lector'){S.sesLector=prev;try{sessionStorage.setItem(SES_KEY+'_l',JSON.stringify(prev))}catch(e){}}S.role='admin';dlg.close();if(!S.sheets.length){$('#gate').style.display='flex';$('#gateBox').style.display='none';$('#gateWait').style.display='block';try{await loadFromSupa()}catch(e){}}$('#gate').style.display='none';applyRole();renderAll()}catch(e){$('#admErr').textContent=e.message}};
+  const go=async()=>{$('#admErr').textContent='';const prev=S.ses;try{await sbLogin('admin',$('#admPw').value);if(prev&&prev.role!=='admin'){S.sesLector=prev;try{localStorage.setItem(SES_KEY+'_l',JSON.stringify(prev))}catch(e){}}S.role='admin';dlg.close();if(!S.sheets.length){$('#gate').style.display='flex';$('#gateBox').style.display='none';$('#gateWait').style.display='block';try{await loadFromSupa()}catch(e){}}$('#gate').style.display='none';applyRole();renderAll()}catch(e){$('#admErr').textContent=e.message}};
   $('#admGo').onclick=go;$('#admPw').onkeydown=e=>{if(e.key==='Enter')go()};dlg.showModal();setTimeout(()=>$('#admPw').focus(),50)};$('#ttl').onclick=trip;$('#gateTitle').onclick=trip})();
 // restaurar sesión de esta pestaña
-(async()=>{try{const s=JSON.parse(sessionStorage.getItem(SES_KEY));if(!s)return;S.ses=s;await sbToken();$('#gate').style.display='flex';$('#gateBox').style.display='none';$('#gateWait').style.display='block';
-  S.role=s.role;await loadFromSupa().catch(e=>{if(s.role!=='admin')throw e});$('#gate').style.display='none';applyRole()}catch(e){S.role=null;S.ses=null;sessionStorage.removeItem(SES_KEY);$('#gate').style.display='flex';$('#gateBox').style.display='block';$('#gateWait').style.display='none'}})();
+(async()=>{try{const s=JSON.parse(localStorage.getItem(SES_KEY));if(!s)return;S.ses=s;await sbToken();$('#gate').style.display='flex';$('#gateBox').style.display='none';$('#gateWait').style.display='block';
+  S.role=s.role;await loadFromSupa().catch(e=>{if(s.role!=='admin')throw e});$('#gate').style.display='none';applyRole()}catch(e){S.role=null;S.ses=null;localStorage.removeItem(SES_KEY);$('#gate').style.display='flex';$('#gateBox').style.display='block';$('#gateWait').style.display='none'}})();
 
-function logout(){try{sessionStorage.removeItem(SES_KEY);sessionStorage.removeItem(SES_KEY+'_l')}catch(e){}location.reload()}
+function logout(){try{localStorage.removeItem(SES_KEY);localStorage.removeItem(SES_KEY+'_l')}catch(e){}location.reload()}
 $('#btnLogout').onclick=()=>{if(confirm('¿Cerrar sesión?'+(S.role==='admin'?' Lo que no hayas publicado se perderá.':'')))logout()};
 $('#btnExitAdm').onclick=async()=>{
   if(!confirm('¿Salir del modo administrador? Se mostrará el reporte publicado; lo que no hayas publicado no se verá.'))return;
-  let l=S.sesLector;if(!l){try{l=JSON.parse(sessionStorage.getItem(SES_KEY+'_l'))}catch(e){}}
+  let l=S.sesLector;if(!l){try{l=JSON.parse(localStorage.getItem(SES_KEY+'_l'))}catch(e){}}
   if(!l){logout();return}
-  S.ses=l;S.role='lector';try{sessionStorage.setItem(SES_KEY,JSON.stringify(l))}catch(e){}
+  S.ses=l;S.role=l.role||'lector';try{localStorage.setItem(SES_KEY,JSON.stringify(l))}catch(e){}
   dlg.open&&dlg.close();
   $('#gate').style.display='flex';$('#gateBox').style.display='none';$('#gateWait').style.display='block';
   try{await loadFromSupa();$('#gate').style.display='none';applyRole()}catch(e){logout()}};
+
+/* ---------- valores manuales (lector y admin registran; admin administra) ---------- */
+S.manual=new Map();S.manAt=null;
+const canEdit=()=>S.role==='lector'||S.role==='admin';
+async function loadManual(){
+  const m=new Map();let off=0,at=null;
+  for(;;){const pg=await sb('rpt_manual?select=*&deleted=eq.false&order=id&limit=1000&offset='+off);pg.forEach(x=>{m.set(x.id,x);if(!at||x.updated_at>at)at=x.updated_at});if(pg.length<1000)break;off+=1000}
+  S.manual=m;if(!S.manAt||(at&&at>S.manAt))S.manAt=at||new Date(0).toISOString();
+}
+function manualIndex(base){
+  const ix=new Map();
+  for(const e of S.manual.values()){if(e.base!==base||e.deleted)continue;const k=e.pid+'|'+e.uid;if(!ix.has(k))ix.set(k,[]);ix.get(k).push(e)}
+  for(const l of ix.values())l.sort((a,b)=>b.dt.localeCompare(a.dt)||b.id-a.id);
+  return ix;
+}
+const dayOf=dt=>Date.parse(dt+'T00:00:00Z');
+// ¿la encuesta reemplazó al valor manual? (encuesta con fecha posterior, o del mismo día y que no existía al registrarlo)
+function manReplaced(e,recs,upTo){const d=dayOf(e.dt);const ids=(e.rids||[]).map(String);
+  return recs.some(r=>{if(upTo!=null&&r.ts>upTo)return false;const rd=Math.floor(r.ts/DAY)*DAY;return rd>d||(rd===d&&!ids.includes(String(r.id)))})}
+function pickManual(list,recs,win){
+  if(!list)return null;
+  for(const e of list){const d=dayOf(e.dt);if(win&&(d<win.from||d>win.to))continue;return manReplaced(e,recs,win?win.to:null)?null:e}
+  return null;
+}
+const todayStr=()=>{const d=new Date();return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0')};
+const manTxt=(v,type)=>v==null?'–':type==='sino'?(v===1?'SI':v===0?'NO':fmt(v)):type==='numero'?fmt(v):String(v);
+function manualDialog(i){
+  const ed=S.edits[i];if(!ed)return;const res=S.edRes[ed.k];if(!res)return;const B=res.B,r=ed.r,p=r.per[ed.k];
+  const cols=S.edCols.filter(c=>c.k===ed.k&&c.kind==='field'&&!c.hidden&&!/^(foto|vacio)$/.test(c.c.type));
+  if(!cols.length)return;
+  const win=S.edWin,ro=!canEdit();
+  let dflt=todayStr();if(win){const t=dayOf(dflt);if(t<win.from||t>win.to)dflt=dstr(Math.min(win.to,dayOf(todayStr())))}
+  const who=(()=>{try{return localStorage.getItem('rpt_by_name')||''}catch(e){return''}})();
+  const rowsH=cols.map(col=>{const c=p?p.cells[col.j]:null;const t=col.c.type;
+    const inp=t==='sino'?`<select data-mu="${esc(col.f.uid)}"><option value="">— sin cambio —</option><option>SI</option><option>NO</option></select>`
+      :`<input data-mu="${esc(col.f.uid)}" type="${t==='numero'?'number':'text'}" step="any" placeholder="sin cambio" style="width:110px">`;
+    return`<tr${col.f.uid===ed.uid?' style="background:#eef6ff"':''}><td>${esc(col.label)}</td><td class="num">${c?manTxt(c.sval,t):'–'}</td><td class="num"${c&&c.man?' style="background:#fff1a8"':''}>${c&&c.man?esc(c.man.val??'')+`<div class="small mut">${esc(c.man.dt)}${c.man.by_name?' · '+esc(c.man.by_name):''}</div>`:''}</td><td>${ro?'':inp}</td></tr>`}).join('');
+  $('#dlgT').textContent=(ro?'Detalle · ':'Registrar valor manual · ')+r.name;
+  $('#dlgB').innerHTML=`<div class="small mut" style="margin-bottom:8px">${esc(r.m.code||'')} · ${esc(r.cad)} · campaña <b>${esc(bname(B.name))}</b></div>
+   <table class="small"><tr><th>Columna</th><th>Encuesta</th><th>Manual vigente</th>${ro?'':'<th>Nuevo valor</th>'}</tr>${rowsH}</table>
+   ${ro?'<p class="small mut">Este acceso es solo de consulta: no puede registrar valores.</p>':`<div class="row" style="margin-top:10px"><label>Fecha a la que aplica<input type="date" id="muDt" value="${dflt}" ${win?`min="${dstr(win.from)}" max="${dstr(win.to)}"`:''}></label><label>Registrado por<input type="text" id="muBy" value="${esc(who)}" maxlength="100" placeholder="tu nombre" style="width:180px"></label></div>
+   <label style="display:block;margin-top:8px">Observación<textarea id="muObs" maxlength="1000" rows="3" style="width:100%" placeholder="Motivo del ajuste"></textarea></label>
+<div class="small" id="muErr" style="color:var(--bad)"></div>`}`;
+  $('#dlgF').innerHTML=ro?'<button class="b pri" onclick="dlg.close()">Cerrar</button>':'<button class="b" onclick="dlg.close()">Cancelar</button><button class="b pri" id="muOk">Guardar</button>';
+  if(!ro)$('#muOk').onclick=async()=>{
+    const dt=$('#muDt').value,by=$('#muBy').value.trim(),obs=$('#muObs').value.trim();
+    const ch=[...$('#dlgB').querySelectorAll('[data-mu]')].filter(x=>x.value!=='').map(x=>({uid:x.dataset.mu,val:x.value.trim()}));
+    if(!ch.length){$('#muErr').textContent='Escribe o elige al menos un valor.';return}
+    if(!dt){$('#muErr').textContent='Indica la fecha a la que aplica.';return}
+    try{localStorage.setItem('rpt_by_name',by)}catch(e){}
+    const d=dayOf(dt);const rids=(B.byPid.get(r.pid)||[]).filter(x=>Math.floor(x.ts/DAY)*DAY===d).map(x=>String(x.id));
+    $('#muOk').disabled=true;
+    try{const out=await sb('rpt_manual',{method:'POST',headers:{Prefer:'return=representation'},body:JSON.stringify(ch.map(c=>({base:B.name,pid:r.pid,uid:c.uid,val:c.val,obs:obs||null,dt,rids,by_name:by||null})))});
+      (out||[]).forEach(x=>{S.manual.set(x.id,x);if(!S.manAt||x.updated_at>S.manAt)S.manAt=x.updated_at});dlg.close();renderT4();renderT8()}
+    catch(e){$('#muOk').disabled=false;$('#muErr').textContent='No se pudo guardar: '+((e.message.match(/"message":"([^"]+)/)||[0,e.message])[1])}};
+  dlg.showModal();setTimeout(()=>{const x=$('#dlgB [data-mu="'+(ed.uid||'')+'"]')||$('#dlgB [data-mu]');x&&x.focus()},50);
+}
+/* pestaña admin: modificaciones manuales */
+function fieldInfo(base,uid){const B=S.bases[base];const f=B&&B.fields.find(x=>x.uid===uid);return f?{label:fieldCfg(f).label,type:fieldCfg(f).type}:{label:uid.split('|').pop(),type:'texto'}}
+function renderT8(){
+  const el=$('#t8body');if(!el)return;if(S.role!=='admin'){el.innerHTML='';return}
+  const F=S.r8=S.r8||{q:'',base:'',st:''};
+  let list=[...S.manual.values()].filter(e=>!e.deleted).map(e=>{const B=S.bases[e.base];const fi=fieldInfo(e.base,e.uid);const m=S.master.get(e.pid)||{};
+    const rep=B?manReplaced(e,B.byPid.get(e.pid)||[],null):false;return{e,fi,name:m.name||e.pid,cad:m.cad||'',rep}});
+  const bases=[...new Set(list.map(x=>x.e.base))].sort();
+  if(F.base)list=list.filter(x=>x.e.base===F.base);if(F.st)list=list.filter(x=>F.st==='rep'?x.rep:!x.rep);
+  if(F.q){const q=norm(F.q);list=list.filter(x=>norm([x.e.pid,x.name,x.cad,x.fi.label,x.e.val,x.e.obs,x.e.by_name].join(' ')).includes(q))}
+  list.sort((a,b)=>b.e.created_at.localeCompare(a.e.created_at));
+  const f=t=>t?new Date(t).toLocaleString('es-EC',{dateStyle:'short',timeStyle:'short'}):'';
+  el.innerHTML=`
+  <div class="card"><div class="row"><label>Buscar<input type="text" id="m8q" value="${esc(F.q)}" placeholder="local, código, obs., persona…" style="width:220px"></label><label>Campaña<select id="m8b"><option value="">todas</option>${bases.map(b=>`<option value="${esc(b)}" ${F.base===b?'selected':''}>${esc(bname(b))}</option>`).join('')}</select></label><label>Estado<select id="m8s"><option value="">todos</option><option value="vig" ${F.st==='vig'?'selected':''}>vigentes</option><option value="rep" ${F.st==='rep'?'selected':''}>reemplazadas por encuesta</option></select></label><span style="margin-left:auto"></span><button class="b" id="m8x" ${list.length?'':'disabled'}>Exportar Excel</button></div>
+  <div class="small mut" style="margin:6px 0">${list.length} registros</div>
+  <div class="scroll"><table class="small"><tr><th>Registrado</th><th>Por</th><th>Campaña</th><th>Código</th><th>Local</th><th>Columna</th><th>Aplica</th><th>Valor</th><th>Observación</th><th>Estado</th><th></th></tr>
+  ${list.map(x=>`<tr><td>${f(x.e.created_at)}${x.e.updated_at!==x.e.created_at&&x.e.updated_at>x.e.created_at?'<div class="mut">edit. '+f(x.e.updated_at)+'</div>':''}</td><td>${esc(x.e.by_name||'')}<div class="mut">${esc(x.e.by_role||'')}</div></td><td>${esc(bname(x.e.base))}</td><td>${esc(x.e.pid)}</td><td>${esc(x.name)}<div class="mut">${esc(x.cad)}</div></td><td>${esc(x.fi.label)}</td><td>${esc(x.e.dt)}</td><td style="background:#fff1a8"><b>${esc(x.e.val??'')}</b></td><td style="max-width:260px">${esc(x.e.obs||'')}</td><td>${x.rep?'<span class="pill">reemplazada</span>':'<span class="pill p-warn">vigente</span>'}</td><td style="white-space:nowrap"><button class="lnk" data-me="${x.e.id}">Editar</button> · <button class="lnk" data-md="${x.e.id}" style="color:var(--bad)">Eliminar</button></td></tr>`).join('')||'<tr><td colspan="11" class="mut">No hay modificaciones manuales.</td></tr>'}</table></div></div>`;
+  const re=()=>renderT8();
+  $('#m8q').onchange=e=>{F.q=e.target.value;re()};$('#m8b').onchange=e=>{F.base=e.target.value;re()};$('#m8s').onchange=e=>{F.st=e.target.value;re()};
+  $('#m8x').onclick=()=>{const ws=XLSX.utils.aoa_to_sheet([['Registrado','Por','Rol','Campaña','Código','Local','Cadena','Columna','Aplica','Valor','Observación','Estado'],...list.map(x=>[f(x.e.created_at),x.e.by_name||'',x.e.by_role||'',bname(x.e.base),x.e.pid,x.name,x.cad,x.fi.label,x.e.dt,x.e.val||'',x.e.obs||'',x.rep?'reemplazada':'vigente'])]);const wb=XLSX.utils.book_new();XLSX.utils.book_append_sheet(wb,ws,'Manuales');XLSX.writeFile(wb,'modificaciones_manuales.xlsx')};
+  el.querySelectorAll('[data-md]').forEach(b=>b.onclick=async()=>{const e=S.manual.get(+b.dataset.md);if(!e||!confirm(`¿Eliminar el valor manual "${e.val}" de ${e.pid}?`))return;
+    try{const o=await sb('rpt_manual?id=eq.'+e.id,{method:'PATCH',headers:{Prefer:'return=representation'},body:JSON.stringify({deleted:true})});S.manual.delete(e.id);if(o&&o[0]&&o[0].updated_at>S.manAt)S.manAt=o[0].updated_at;renderT8();renderT4()}catch(err){alert('No se pudo eliminar: '+err.message)}});
+  el.querySelectorAll('[data-me]').forEach(b=>b.onclick=()=>{const e=S.manual.get(+b.dataset.me);if(!e)return;const fi=fieldInfo(e.base,e.uid);
+    $('#dlgT').textContent='Editar valor manual · '+e.pid;
+    $('#dlgB').innerHTML=`<div class="small mut" style="margin-bottom:8px">${esc(bname(e.base))} · ${esc(fi.label)}</div><div class="row"><label>Valor${fi.type==='sino'?`<select id="meV"><option ${e.val==='SI'?'selected':''}>SI</option><option ${e.val==='NO'?'selected':''}>NO</option></select>`:`<input id="meV" type="${fi.type==='numero'?'number':'text'}" step="any" value="${esc(e.val??'')}">`}</label><label>Aplica<input type="date" id="meD" value="${esc(e.dt)}"></label></div><label style="display:block;margin-top:8px">Observación<textarea id="meO" rows="3" maxlength="1000" style="width:100%">${esc(e.obs||'')}</textarea></label><div class="small" id="meErr" style="color:var(--bad)"></div>`;
+    $('#dlgF').innerHTML='<button class="b" onclick="dlg.close()">Cancelar</button><button class="b pri" id="meOk">Guardar</button>';
+    $('#meOk').onclick=async()=>{const v=$('#meV').value.trim(),d=$('#meD').value;if(!v||!d){$('#meErr').textContent='Valor y fecha son obligatorios.';return}
+      try{const o=await sb('rpt_manual?id=eq.'+e.id,{method:'PATCH',headers:{Prefer:'return=representation'},body:JSON.stringify({val:v,dt:d,obs:$('#meO').value.trim()||null})});if(o&&o[0]){S.manual.set(e.id,o[0]);if(o[0].updated_at>S.manAt)S.manAt=o[0].updated_at}dlg.close();renderT8();renderT4()}catch(err){$('#meErr').textContent='No se pudo guardar: '+err.message}};
+    dlg.showModal()});
+}
+/* sincronización entre sesiones abiertas */
+S.pendRender=false;
+const syncRender=()=>{if(dlg.open){S.pendRender=true;return}S.pendRender=false;renderT4();renderT8()};
+dlg.addEventListener('close',()=>{if(S.pendRender)setTimeout(syncRender,50)});
+let _syncBusy=false;
+async function syncTick(){
+  if(_syncBusy||!S.role||!S.ses||S.loading||document.hidden)return;_syncBusy=true;
+  try{
+    if(S.role!=='admin'&&S.cfgAt){const cf=await sb('rpt_config?select=key,updated_at');const ch=cf.filter(x=>S.cfgAt[x.key]!==x.updated_at).map(x=>x.key);
+      if(ch.includes('meta')){await loadFromSupa();applyRole();_syncBusy=false;return}
+      if(ch.length){const vals=await sb('rpt_config?select=key,value,updated_at&key=in.('+ch.join(',')+')');
+        for(const v of vals){S.cfgAt[v.key]=v.updated_at;if(v.key==='cfg')S.cfg=Object.assign({f:{},assign:null,labels:{}},v.value||{});if(v.key==='rutero')S.rut={rows:(v.value||{}).rows||[],pdv:(v.value||{}).pdv||[]}}
+        buildAssignments();indexBases();syncRender()}}
+    if(S.manAt){const pg=await sb('rpt_manual?select=*&updated_at=gt.'+encodeURIComponent(S.manAt)+'&order=updated_at&limit=1000');
+      if(pg.length){pg.forEach(x=>{if(x.deleted)S.manual.delete(x.id);else S.manual.set(x.id,x);if(x.updated_at>S.manAt)S.manAt=x.updated_at});syncRender()}}
+  }catch(e){}finally{_syncBusy=false}
+}
+setInterval(syncTick,20000);document.addEventListener('visibilitychange',()=>{if(!document.hidden)syncTick()});
 
 /* ---------- 7 · publicar y accesos (solo admin) ---------- */
 const chunkRows=(rows)=>{const out=[];let cur=[],sz=0;for(const r of rows){let x=r.length;while(x>0&&(r[x-1]===null||r[x-1]===''||r[x-1]===undefined))x--;const rr=r.slice(0,x);const l=JSON.stringify(rr).length;if(cur.length&&(sz+l>900000||cur.length>=1500)){out.push(cur);cur=[];sz=0}cur.push(rr);sz+=l}if(cur.length)out.push(cur);return out.length?out:[[]]};
@@ -905,8 +1011,8 @@ function autoSave(key){
   _asT=setTimeout(async()=>{const ks=[...S.dirty];S.dirty.clear();
     try{for(const k of ks)await upsertCfg(k,k==='cfg'?JSON.parse(JSON.stringify(S.cfg)):S.rut);setSave('✔ Guardado en Supabase')}
     catch(e){ks.forEach(k=>S.dirty.add(k));setSave('⚠ No se guardó en Supabase')}},1200)}
-saveCfg=function(){if(S.role==='lector')return;_saveCfg();autoSave('cfg')};
-saveRut=function(){if(S.role==='lector')return;_saveRut();autoSave('rutero')};
+saveCfg=function(){if(S.role&&S.role!=='admin')return;_saveCfg();autoSave('cfg')};
+saveRut=function(){if(S.role&&S.role!=='admin')return;_saveRut();autoSave('rutero')};
 window.addEventListener('beforeunload',e=>{if(S.role==='admin'&&(S.dirty.size||_asT&&$('#hsave').textContent==='Guardando…')){e.preventDefault();e.returnValue=''}});
 /* bases: reemplazar o agregar sin repetir ID de encuesta */
 async function fetchPublishedSheet(name){const ps=await sb('rpt_sheets?select=part,rows&sheet=eq.'+encodeURIComponent(name)+'&order=part');return [].concat(...ps.map(p=>p.rows))}
@@ -945,15 +1051,16 @@ function renderT7(){
   const el=$('#t7body');if(S.role!=='admin'){el.innerHTML='';return}
   let snap=null;try{const c=LOCAL_CFG0?JSON.parse(LOCAL_CFG0):null,r=LOCAL_RUT0?JSON.parse(LOCAL_RUT0):null;if(c||r)snap={c,r}}catch(e){}
   const nF=snap&&snap.c&&snap.c.f?Object.keys(snap.c.f).length:0,nR=snap&&snap.r&&snap.r.rows?snap.r.rows.length:0;
-  el.innerHTML=`<div class="msg small"><b>Publicar y accesos.</b> Todo lo que ve el link sale de Supabase. La <b>estructura</b> (campos, reglas, orden, calculadas, resúmenes, nombres, listas de locales) y el <b>rutero</b> se guardan <b>solos</b> en Supabase cada vez que cambias algo como administrador (mira el aviso “Guardado en Supabase” arriba). Las <b>bases</b> se suben con el botón de abajo.</div>
+  el.innerHTML=`
   <div class="card"><h2>Subir bases (encuestas)</h2><div class="small mut" style="margin-bottom:8px">Excel cargado en memoria: <b>${esc(S.file||'—')}</b> · ${Object.keys(S.bases).length} bases. Para subir uno nuevo, cárgalo primero en la pestaña 1.</div>
    <div class="row" style="flex-direction:column;align-items:flex-start;gap:6px">
     <label style="flex-direction:row;gap:6px;align-items:center;color:var(--ink)"><input type="radio" name="pubMode" value="append" checked> <b>Solo agregar</b> encuestas nuevas: se suman a lo publicado y <b>nunca se repite un ID de encuesta</b> (si el ID ya existe, se deja el publicado). Si cambió el orden de columnas, se acomodan por nombre de encabezado.</label>
     <label style="flex-direction:row;gap:6px;align-items:center;color:var(--ink)"><input type="radio" name="pubMode" value="replace"> <b>Reemplazar todo</b>: lo publicado se cambia por este Excel (también sin ID repetidos). Las bases que no vengan en el Excel se quitan.</label></div>
    <div class="row" style="margin-top:8px"><button class="b pri" id="pubAll">⬆ Subir bases</button><button class="b" id="pubCfg">Guardar estructura y rutero ahora</button><button class="b" id="pubReload">⟳ Cargar lo publicado</button></div><div class="small" id="pubMsg" style="margin-top:8px;white-space:pre-line"></div></div>
-  ${snap?`<div class="card" style="background:#fffaf0"><h2>Configuración guardada en este navegador</h2><div class="small mut">Encontré en este navegador una configuración anterior (${nF} campos configurados${nR?`, rutero con ${nR} locales`:''}). Si es la que armaste antes de usar Supabase, súbela para que todos la vean. <b>Reemplaza</b> la estructura${nR?' y el rutero':''} publicados.</div><div class="row" style="margin-top:8px"><button class="b" id="pubSnap">⬆ Usar esta configuración y guardarla en Supabase</button></div></div>`:''}
-  <div class="card"><h2>Contraseñas de acceso</h2><div class="row"><label>Nueva contraseña de lectura (reporte)<input type="password" id="pwL" autocomplete="new-password" style="width:220px"></label><button class="b" id="pwLgo">Cambiar</button></div>
-  <div class="row" style="margin-top:8px"><label>Nueva contraseña de administrador<input type="password" id="pwA" autocomplete="new-password" style="width:220px"></label><button class="b" id="pwAgo">Cambiar</button></div><div class="small" id="pwMsg" style="margin-top:8px"></div><div class="small mut">Mínimo 6 caracteres. Los cambios aplican al próximo ingreso.</div></div>`;
+  ${snap?`<div class="card" style="background:#fffaf0"><h2>Configuración guardada en este navegador</h2><div class="small mut">Este navegador tiene una configuración anterior (${nF} campos configurados${nR?`, rutero con ${nR} locales`:''}). Si es la que armaste antes de usar Supabase, súbela para que todos la vean. <b>Reemplaza</b> la estructura${nR?' y el rutero':''} publicados.</div><div class="row" style="margin-top:8px"><button class="b" id="pubSnap">⬆ Usar esta configuración y guardarla en Supabase</button></div></div>`:''}
+  <div class="card"><h2>Contraseñas de acceso</h2>
+  <table class="small" style="margin-bottom:10px"><tr><th>Acceso</th><th>Permite</th><th>Contraseña actual</th><th>Nueva contraseña</th><th></th></tr>
+  ${[['lector','Reporte','ver el reporte y registrar valores manuales'],['consulta','Solo consulta','ver el reporte (sin registrar valores)'],['admin','Administrador','todo']].map(([t,n,d])=>`<tr><td><b>${n}</b></td><td class="mut">${d}</td><td><code data-pwcur="${t}">…</code> <button class="lnk" data-pwshow="${t}">ver</button></td><td><input type="text" id="pw_${t}" autocomplete="off" style="width:180px"></td><td><button class="b" data-pwgo="${t}">Cambiar</button></td></tr>`).join('')}</table><div class="small" id="pwMsg" style="margin-top:8px"></div><div class="small mut">Mínimo 6 caracteres. Los cambios aplican al próximo ingreso.</div></div>`;
   const msg=t=>{$('#pubMsg').textContent=t};
   const ids=['pubAll','pubCfg','pubReload'];
   const run=async(fn)=>{ids.forEach(id=>$('#'+id).disabled=true);try{await fn()}catch(e){msg('⚠ '+e.message)}ids.forEach(id=>$('#'+id)&&($('#'+id).disabled=false))};
@@ -967,8 +1074,12 @@ function renderT7(){
     if(snap.c)S.cfg=Object.assign({f:{},assign:null,labels:{}},snap.c);if(snap.r&&snap.r.rows)S.rut={rows:snap.r.rows||[],pdv:snap.r.pdv||[]};
     S.loading=true;try{buildAssignments();indexBases()}finally{S.loading=false}
     msg('Guardando en Supabase…');await publishStructure();_saveCfg();_saveRut();renderAll();msg('✔ Configuración de este navegador guardada en Supabase')});
-  const pw=async(t,id)=>{const v=$('#'+id).value;try{await sb('rpc/rpt_set_password',{method:'POST',body:JSON.stringify({target:t,newpw:v})});$('#pwMsg').textContent='✔ Contraseña de '+(t==='lector'?'lectura':'administrador')+' actualizada';$('#'+id).value=''}catch(e){$('#pwMsg').textContent='⚠ '+(e.message.match(/"message":"([^"]+)/)||[0,e.message])[1]}};
-  $('#pwLgo').onclick=()=>pw('lector','pwL');$('#pwAgo').onclick=()=>pw('admin','pwA');
+  const PWN={lector:'reporte',consulta:'solo consulta',admin:'administrador'};let pwCur={};
+  const pwLoad=async()=>{try{const r=await sb('rpt_pw?select=target,pw');pwCur=Object.fromEntries(r.map(x=>[x.target,x.pw]))}catch(e){}};
+  const pwDraw=(show)=>document.querySelectorAll('[data-pwcur]').forEach(c=>{const t=c.dataset.pwcur;c.textContent=pwCur[t]==null?'(no registrada)':show[t]?pwCur[t]:'••••••••'});
+  const shown={};pwLoad().then(()=>pwDraw(shown));
+  document.querySelectorAll('[data-pwshow]').forEach(b=>b.onclick=()=>{const t=b.dataset.pwshow;shown[t]=!shown[t];b.textContent=shown[t]?'ocultar':'ver';pwDraw(shown)});
+  document.querySelectorAll('[data-pwgo]').forEach(b=>b.onclick=async()=>{const t=b.dataset.pwgo,id='pw_'+t,v=$('#'+id).value;try{await sb('rpc/rpt_set_password',{method:'POST',body:JSON.stringify({target:t,newpw:v})});$('#pwMsg').textContent='✔ Contraseña de '+PWN[t]+' actualizada';$('#'+id).value='';await pwLoad();pwDraw(shown)}catch(e){$('#pwMsg').textContent='⚠ '+(e.message.match(/"message":"([^"]+)/)||[0,e.message])[1]}});
 }
 
 /* ---------- 3 · locales y stock ---------- */
@@ -990,7 +1101,7 @@ function editAssign(i){
 function renderT3(){
   const bnames=onNames();
   const others=S.sheets.filter(s=>s.kind!=='base'&&s.kind!=='param');
-  let h=`<div class="msg small"><b>Locales participantes y stock fijo.</b> Si una campaña tiene una lista de locales con cantidad asignada, el reporte usa esa lista como universo (denominador) y puedes poner reglas tipo “máximo = lo que llegó”. Las 5 hojas de abajo se detectaron solas; puedes ajustar, importar otra hoja o pegar una lista.</div>`;
+  let h=``;
   h+=`<div class="card"><h2>Asignaciones definidas</h2><div class="scroll"><table><tr><th>Nombre</th><th>Origen</th><th class="num">Locales</th><th class="num">Con código</th><th>Columnas numéricas</th><th>Campaña a la que aplica</th><th></th></tr>`;
   S.assign.forEach((a,i)=>{h+=`<tr><td><input type="text" data-a="${i}" data-k="label" value="${esc(a.label)}"></td><td class="small">${a.manual?'lista pegada':esc(a.sheet)}</td><td class="num">${a.rows.length}</td><td class="num">${a.rows.filter(r=>r.code).length}</td><td class="small">${a.valCols.map(v=>esc(v.label)).join(', ')}</td>
    <td><select data-a="${i}" data-k="link"><option value="">— ninguna —</option>${bnames.map(n=>`<option ${a.link===n?'selected':''}>${esc(n)}</option>`).join('')}</select></td><td style="white-space:nowrap"><button class="lnk" data-edl="${i}">editar locales</button> · <button class="lnk" data-del="${i}">quitar</button></td></tr>`});
@@ -1024,7 +1135,7 @@ function renderT3(){
         const camp=ik>=0?String(r[ik]??'').trim():'';const B=byN.get(norm(camp));if(!B){bad.add(camp||'(vacía)');continue}
         const q=iq>=0?parseFloat(String(r[iq]).replace(',','.')):NaN;
         if(!groups.has(B))groups.set(B,[]);groups.get(B).push({code,name:'',vals:isNaN(q)?{}:{Cantidad:q}})}
-      if(!groups.size){msg.innerHTML='<span style="color:var(--bad)">No se cargó nada: '+(bad.size?'no reconocí las campañas ('+[...bad].map(esc).join(', ')+'). Usa los nombres de la hoja “Campañas disponibles”.':'no encontré códigos válidos de 6–9 dígitos.')+'</span>';return}
+      if(!groups.size){msg.innerHTML='<span style="color:var(--bad)">No se cargó nada: '+(bad.size?'campañas no reconocidas ('+[...bad].map(esc).join(', ')+'). Usa los nombres de la hoja “Campañas disponibles”.':'no encontré códigos válidos de 6–9 dígitos.')+'</span>';return}
       for(const [B,list] of groups){const id='imp_'+norm(B).replace(/\W+/g,'_');const def={id,label:'Lista · '+bname(B),manual:list,valCols:list.some(x=>x.vals.Cantidad!=null)?[{c:0,label:'Cantidad'}]:[],link:B};
         const k=S.cfg.assign.findIndex(a=>a.id===id);if(k>=0)S.cfg.assign[k]=def;else S.cfg.assign.push(def)}
       saveCfg();buildAssignments();indexBases();renderT3();
@@ -1053,7 +1164,7 @@ function renderT3(){
     $('#impSheet').onchange=()=>{const s=S.sheets.find(x=>x.name===$('#impSheet').value);$('#impHr').value=findHeaderRow(s.rows)+1;drawMap()};drawMap()}
   $('#pasteGo').onclick=()=>{
     const rows=$('#pasteTxt').value.split(/\n/).map(l=>l.trim().split(/[\t,;\s]+/)).filter(a=>isCode(a[0]));
-    if(!rows.length){alert('No encontré líneas válidas (código de 6–9 dígitos; la cantidad es opcional)');return}
+    if(!rows.length){alert('No hay líneas válidas (código de 6–9 dígitos; la cantidad es opcional)');return}
     const col=$('#pasteCol').value||'Cantidad';
     S.cfg.assign.push({id:'a_'+Date.now(),label:$('#pasteName').value||'Lista pegada',manual:rows.map(a=>({code:a[0].trim(),name:'',vals:isNaN(parseFloat(a[1]))?{}:{[col]:parseFloat(a[1])}})),valCols:rows.some(a=>!isNaN(parseFloat(a[1])))?[{c:0,label:col}]:[],link:$('#pasteLink').value});
     saveCfg();buildAssignments();indexBases();renderT3();
@@ -1293,6 +1404,7 @@ function renderT4(){
   if(multi)thead=r1+r3;
   else thead=`<tr>${fixedH.map((t,i)=>sortTh(`<th>${t}</th>`,fixedK[i])).join('')}${r3.slice(4,-5)}</tr>`;
   S.tips=[];const addTip=h=>{S.tips.push(h);return S.tips.length-1};
+  S.edits=[];S.edCols=cols;S.edRes=results;S.edWin=win;const addEd=(r,col)=>{S.edits.push({r,k:col.k,uid:col.f?col.f.uid:null});return S.edits.length-1};
   const tipLocal=(r,col,c,txt)=>{const i=c.info,p=r.per[col.k];
     let t=`<div class="tt-h">${esc(col.c.label)}</div><div class="tt-s">${esc(r.name)} · ${esc(r.cad)}</div><div class="tt-v">${txt}</div>`;
     if(c.rule)t+=`<div class="tt-r ${c.status==='ok'?'ok':c.status==='fail'?'bad':''}">Regla: ${esc(ruleText(c.rule,col.c.type))} → ${c.status==='ok'?'cumple':c.status==='fail'?'no cumple':'sin dato'}</div>`;
@@ -1300,6 +1412,8 @@ function renderT4(){
       i.links.forEach(l=>t+=`<div class="tt-l"><b>${esc(l.label)}:</b> ${esc(l.val.slice(0,300))}</div>`);
       if(i.photos.length)t+=`<div class="tt-p">📷 ${i.photos.map((q,n)=>`<a href="${esc(q.url)}" target="_blank" rel="noopener" title="${esc(q.label)} · ${dstr(q.ts)}">Foto ${n+1}</a>`).join(' ')}</div>`}
     else t+='<div class="tt-m">Sin encuestas en el periodo</div>';
+    if(c.man){const sv=c.sval==null?'–':col.c.type==='sino'?(c.sval===1?'SI':c.sval===0?'NO':fmt(c.sval)):String(c.sval);t+=`<div class="tt-r" style="background:#fff1a8;color:#6b5500">✎ Valor manual: <b>${esc(c.man.val??'')}</b> · aplica ${esc(c.man.dt)}${c.man.by_name?' · por '+esc(c.man.by_name):''}${c.man.obs?'<br>Obs.: '+esc(c.man.obs):''}<br><span class="mut">Valor de encuesta: ${esc(sv)} · se reemplaza cuando llegue una encuesta nueva</span></div>`}
+    if(!GV&&canEdit())t+='<div class="tt-m">Clic para registrar un valor manual</div>';
     if(p&&p.asg){const a=Object.entries(p.asg).map(([k,v])=>`${esc(k.split(' ·')[0])}: ${fmt(v)}`).join(' · ');t+=`<div class="tt-l"><b>Asignado:</b> ${a}</div>`}
     return t};
   const nodataTd=`<td class="mut" style="text-align:center;${multi?'border-left:2px solid var(--acc2);':''}">No hay datos</td>`;
@@ -1315,7 +1429,7 @@ function renderT4(){
       else if(cf.type==='numero'){txt=colAggOf(col)==='pct'&&colSums[i]?fmt(100*raw/colSums[i])+'%':fmt(raw)}
       else txt=esc(String(raw).slice(0,24));
       const cls=raw==null?'c-na':c.status==='ok'?'c-ok':c.status==='fail'?'c-bad':'c-none';
-      return`<td class="cc"${bl(col)} data-ti="${addTip(tipLocal(r,col,c,txt))}"><span class="cell ${cls}">${txt}</span>${c.photo?`<a class="ph" href="${esc(c.photo)}" target="_blank" rel="noopener" title="Ver foto">📷</a>`:''}</td>`}
+      return`<td class="cc${canEdit()?' ed-c':''}${c.man?' man-c':''}"${bl(col)} data-ti="${addTip(tipLocal(r,col,c,txt))}" data-ed="${addEd(r,col)}"><span class="cell ${cls}">${c.man?'✎ ':''}${txt}</span>${c.photo?`<a class="ph" href="${esc(c.photo)}" target="_blank" rel="noopener" title="Ver foto">📷</a>`:''}</td>`}
     return`<td class="num"${bl(col)}>${raw==null?'–':fmt(raw)}</td>`};
   const txtOf=(r,col)=>{const p=r.per[col.k];if(!p)return'';const {raw}=rv(r,col);if(raw==null)return'';if(col.kind==='field'&&col.c.type==='sino')return raw===1?'SI':'NO';return String(raw)};
   let body='';
@@ -1372,11 +1486,11 @@ function renderT4(){
       let tr=html?`<tr><td>${esc(r.cad)}</td><td>${esc(r.name)}</td><td class="mut">${esc(r.m.code||'')}</td><td>${esc(r.reg)}</td>${hasRut?`<td>${esc(r.ecm)}</td>`:''}`:'';
       const csv=[r.cad,r.name,r.m.code||'',r.reg].concat(hasRut?[r.ecm]:[]);const v=[],t=[];
       cols.forEach((col,i)=>{if(col.num){const n=rv(r,col).num;v[col.num]=n==null?NaN:n;t[col.num]=colSums[i]}});
-      let run=null;const flush=()=>{if(run&&html)tr+=`<td colspan="${run.n}" class="mut" style="text-align:center;font-style:italic;background:#fbf3f3${multi&&run.first.first?';border-left:2px solid var(--acc2)':''}">No tiene encuesta</td>`;run=null};
+      let run=null;const flush=()=>{if(run&&html)tr+=`<td colspan="${run.n}" class="mut${canEdit()?' ed-c':''}" data-ed="${addEd(r,run.first)}" ${canEdit()?'title="Clic para registrar un valor manual"':''} style="text-align:center;font-style:italic;background:#fbf3f3${multi&&run.first.first?';border-left:2px solid var(--acc2)':''}">No tiene encuesta</td>`;run=null};
       cols.forEach((col,i)=>{
         if(col.hidden)return;
         const p0=col.k>=0?r.per[col.k]:null;
-        if(p0&&p0.nrec===0&&['field','calc','enc','last','cob'].includes(col.kind)){if(run&&run.k===col.k)run.n++;else{flush();run={k:col.k,n:1,first:col}}csv.push('No tiene encuesta');return}
+        if(p0&&p0.nrec===0&&!p0.nman&&['field','calc','enc','last','cob'].includes(col.kind)){if(run&&run.k===col.k)run.n++;else{flush();run={k:col.k,n:1,first:col}}csv.push('No tiene encuesta');return}
         flush();
         if(col.kind==='calc'){const c=calcTxt(col,v,t);if(html)tr+=`<td class="num"${bl(col)}>${c.txt}</td>`;csv.push(c.csv);return}
         if(col.kind==='last'){const p=r.per[col.k];if(html)tr+=`<td class="mut"${bl(col)}>${p?dstr(p.last):''}</td>`;csv.push(p?dstr(p.last):'');return}
@@ -1386,7 +1500,7 @@ function renderT4(){
     rr.slice(0,800).forEach(r=>body+=localRow(r,true));
     if(rr.length>800){body+=`<tr><td colspan="30" class="mut">Mostrando 800 de ${rr.length} locales. Usa los filtros o exporta CSV (incluye todos).</td></tr>`;rr.slice(800).forEach(r=>localRow(r,false))}
   }
-  h+=`<div class="scroll"><table id="rtab"><thead>${thead}</thead><tbody>${body}</tbody></table></div><p class="small mut">${GV?'Haz clic en una cadena para ver sus locales. ':'Verde = cumple regla · rojo = incumple · gris = sin dato · 📷 abre la foto. '}Pasa el cursor sobre un dato para ver su detalle, info vinculada y fotos. Columnas visibles, orden, resumen/total y columnas calculadas por campaña se definen en “Campos y reglas”. “C#” es el número de columna para las fórmulas.</p></div>`;
+  h+=`<div class="scroll"><table id="rtab"><thead>${thead}</thead><tbody>${body}</tbody></table></div></div>`;
   $('#t4body').innerHTML=h;
   {const sr=document.querySelector('#rtab tr.sumrow');if(sr){const hh=[...document.querySelectorAll('#rtab thead tr')].reduce((a,t)=>a+t.offsetHeight,0);sr.querySelectorAll('td').forEach(td=>{if(GV)td.style.bottom='0';else td.style.top=hh+'px'})}}
   {let top=0;document.querySelectorAll('#rtab thead tr').forEach(tr=>{tr.querySelectorAll('th').forEach(th=>th.style.top=top+'px');top+=tr.offsetHeight})}
@@ -1409,6 +1523,7 @@ function renderT4(){
   if($('#rCad'))$('#rCad').onchange=e=>{R.cad=e.target.value;re()};
   if($('#rQ'))$('#rQ').onchange=e=>{R.q=e.target.value;re()};
   if($('#rBad'))$('#rBad').onchange=e=>{R.bad=e.target.checked;re()};
+  if(canEdit())$('#t4body').querySelectorAll('[data-ed]').forEach(td=>td.onclick=e=>{if(e.target.closest('a'))return;manualDialog(+td.dataset.ed)});
   $('#t4body').querySelectorAll('[data-cad]').forEach(b=>b.onclick=()=>{if(R.view==='ecm')R.ecm=b.dataset.cad==='(sin ECM)'?'':b.dataset.cad;else R.cad=b.dataset.cad;R.view='loc';re()});
   $('#rCsv').onclick=()=>{
     const csv=[csvH,...csvB].map(r=>r.map(c=>'"'+String(c).replace(/"/g,'""')+'"').join(',')).join('\n');
@@ -1487,7 +1602,7 @@ function withScroll(fn){return function(){
   const els=[...document.querySelectorAll('.scroll,#baseList')];
   els.forEach((e,i)=>{const o=sc[i];if(o){e.scrollLeft=o[1];e.scrollTop=o[2]}});
   window.scrollTo(x,y);return r}}
-renderT1=withScroll(renderT1);renderT2=withScroll(renderT2);renderT3=withScroll(renderT3);renderT6=withScroll(renderT6);renderT7=withScroll(renderT7);renderT4=withScroll(renderT4);renderT5=withScroll(renderT5);
+renderT1=withScroll(renderT1);renderT2=withScroll(renderT2);renderT3=withScroll(renderT3);renderT6=withScroll(renderT6);renderT7=withScroll(renderT7);renderT8=withScroll(renderT8);renderT4=withScroll(renderT4);renderT5=()=>{const e=$('#t5body');if(e)e.innerHTML=''};
 
 /* tooltip al pasar el cursor */
 (function(){const tip=document.createElement('div');tip.className='tip';tip.style.display='none';document.body.appendChild(tip);let ht=null,st=null;
