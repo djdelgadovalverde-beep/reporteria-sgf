@@ -91,6 +91,35 @@ th[data-sort]{cursor:pointer}th[data-sort]:hover{background:#e3eeee}details.lk s
 .kpi{display:flex;gap:10px;flex-wrap:wrap;margin-bottom:12px}
 .kpi .tile{min-width:150px}
 @media(max-width:900px){.grid2{grid-template-columns:1fr}}
+@media(max-width:760px){
+ html,body{max-width:100%;overflow-x:hidden}
+ header{flex-wrap:wrap;padding:8px 10px;gap:6px 10px;position:static}
+ header h1{font-size:14px}
+ #btnSet{margin-left:0!important}
+ nav#nav{width:100%;overflow-x:auto;flex-wrap:nowrap;-webkit-overflow-scrolling:touch}
+ nav button{white-space:nowrap;padding:8px 10px}
+ main{padding:10px 8px 40px}
+ .card{padding:10px;border-radius:6px}
+ .row{gap:8px}
+ .row>label{flex:1 1 140px;min-width:0}
+ .row>label select,.row>label input[type=text],.row>label input[type=date],.row>label input[type=number]{width:100%!important;max-width:100%}
+ .row>label[style*="flex:1"]{flex-basis:100%!important}
+ .scroll{max-height:75vh}
+ th,td{padding:4px 6px}
+ #gate>div{width:min(340px,92vw)!important;padding:22px 18px!important}
+ .tip{max-width:92vw;min-width:0}
+ dialog{width:96vw}
+ dialog .bd{max-height:68vh}
+ dialog .bd table{display:block;overflow-x:auto}
+ select,input,textarea{font-size:16px}
+ #rtab .stk{position:sticky;left:0;z-index:3;background:#fff;max-width:140px;min-width:110px;white-space:normal;box-shadow:1px 0 0 var(--line)}
+ #rtab th.stk{z-index:4;background:#fafbfc}
+ #rtab tr.sumrow td.stk{background:#e8f1f1}
+ #rtab td,#rtab th{font-size:12px}
+ dialog .bd table th{white-space:normal}
+ dialog .bd table select,dialog .bd table input{width:88px!important;font-size:15px}
+ #ttl{font-size:13px}
+}
 </style>
 </head>
 <body>
@@ -1393,7 +1422,7 @@ function renderT4(){
   const thOf=col=>sortTh(thOf0(col),col.key);
   csvH.push(...fixedH);
   let r1='<tr>',r3='<tr>';
-  fixedH.forEach((t,i)=>{r1+=sortTh(`<th rowspan="2">${t}</th>`,fixedK[i])});
+  fixedH.forEach((t,i)=>{r1+=sortTh(`<th rowspan="2"${fixedK[i]==='_name'?' class="stk"':''}>${t}</th>`,fixedK[i])});
   const groups=results.map((x,k)=>({name:bname(x.B.name),k,empty:x.empty,cls:'acc'}));
   if(cols.some(c=>c.k===-1))groups.push({name:'Calculadas (generales)',k:-1,cls:'amb'});
   groups.forEach(gp=>{
@@ -1406,7 +1435,7 @@ function renderT4(){
   r1+='</tr>';r3+='</tr>';
   let thead;
   if(multi)thead=r1+r3;
-  else thead=`<tr>${fixedH.map((t,i)=>sortTh(`<th>${t}</th>`,fixedK[i])).join('')}${r3.slice(4,-5)}</tr>`;
+  else thead=`<tr>${fixedH.map((t,i)=>sortTh(`<th${fixedK[i]==='_name'?' class="stk"':''}>${t}</th>`,fixedK[i])).join('')}${r3.slice(4,-5)}</tr>`;
   S.tips=[];const addTip=h=>{S.tips.push(h);return S.tips.length-1};
   S.edits=[];S.edCols=cols;S.edRes=results;S.edWin=win;const addEd=(r,col)=>{S.edits.push({r,k:col.k,uid:col.f?col.f.uid:null});return S.edits.length-1};
   const tipLocal=(r,col,c,txt)=>{const i=c.info,p=r.per[col.k];
@@ -1448,7 +1477,7 @@ function renderT4(){
       list.sort((a,b)=>cmpV(vals.get(a[0]),vals.get(b[0]),sk.d))}
     const line=(name,rs,tot)=>{
       const aggs=evalGroup(rs);const [v,t]=calcVec(aggs);
-      let tr=`<tr ${tot?'class="sumrow" style="font-weight:650"':''}><td>${tot?name:`<button class="lnk" data-cad="${esc(name)}">${esc(name)}</button>`}</td><td class="num">${rs.length}</td>`;
+      let tr=`<tr ${tot?'class="sumrow" style="font-weight:650"':''}><td class="stk">${tot?name:`<button class="lnk" data-cad="${esc(name)}">${esc(name)}</button>`}</td><td class="num">${rs.length}</td>`;
       const csv=[name,rs.length];
       cols.forEach((col,i)=>{
         if(col.hidden)return;
@@ -1487,7 +1516,7 @@ function renderT4(){
         tr+=`<td class="${col.kind==='field'?'cc':'num'}"${bl(col)}><span class="cell">${showAgg(aggs[i],col)}</span></td>`;csv.push(aggs[i]==null?'':Math.round(aggs[i]*100)/100)});
       body+=tr+'</tr>';csvB.push(csv)}
     const localRow=(r,html)=>{
-      let tr=html?`<tr><td>${esc(r.cad)}</td><td>${esc(r.name)}</td><td class="mut">${esc(r.m.code||'')}</td><td>${esc(r.reg)}</td>${hasRut?`<td>${esc(r.ecm)}</td>`:''}`:'';
+      let tr=html?`<tr><td>${esc(r.cad)}</td><td class="stk">${esc(r.name)}</td><td class="mut">${esc(r.m.code||'')}</td><td>${esc(r.reg)}</td>${hasRut?`<td>${esc(r.ecm)}</td>`:''}`:'';
       const csv=[r.cad,r.name,r.m.code||'',r.reg].concat(hasRut?[r.ecm]:[]);const v=[],t=[];
       cols.forEach((col,i)=>{if(col.num){const n=rv(r,col).num;v[col.num]=n==null?NaN:n;t[col.num]=colSums[i]}});
       const blankK=new Set();r.per.forEach((p,k)=>{if(p&&p.nrec>0&&!p.nman&&p.cells.length&&p.cells.every(c=>c.val==null))blankK.add(k)});
