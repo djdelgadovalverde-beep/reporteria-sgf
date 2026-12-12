@@ -486,7 +486,8 @@ function compute(B,opt){
   const links=S.assign.filter(a=>a.link===B.name);
   const asgMap=new Map();links.forEach(a=>a.rows.forEach(r=>{if(!asgMap.has(r.pid))asgMap.set(r.pid,{});Object.assign(asgMap.get(r.pid),r.vals)}));
   const useAsg=opt.univ==='asig'||(opt.univ==='auto'&&links.length>0);
-  const pids=new Set(opt.univ==='rut'?S.rut.rows.map(r=>r.code):useAsg?asgMap.keys():B.byPid.keys());
+  const respKeys=()=>opt.win?[...B.byPid].filter(([,rs])=>rs.some(r=>r.ts>=opt.win.from&&r.ts<=opt.win.to)).map(x=>x[0]):B.byPid.keys();
+  const pids=new Set(opt.univ==='rut'?S.rut.rows.map(r=>r.code):useAsg?asgMap.keys():respKeys());
   const out=[];const manB=manualIndex(B.name);
   const linked={};fields.forEach(({f})=>{linked[f.uid]=B.fields.filter(g=>!mem(f).some(m=>m.uid===g.uid)&&mem(f).some(m=>linkArr(fieldCfg(g).photo).includes(m.uid))).map(g=>({g,c:fieldCfg(g)}))});
   for(const pid of pids){
@@ -1375,7 +1376,7 @@ function renderT4(){
     ${R.pmode==='weeks'?`<label>Hasta<select id="rWk2">${weeks.map(w=>`<option value="${w}" ${R.wk2===w?'selected':''}>${wkLabel(w)}</option>`).join('')}</select></label>`:''}
     ${R.pmode==='month'?`<label>Mes<select id="rMonth">${months.map(m=>`<option ${R.month===m?'selected':''}>${m}</option>`).join('')}</select></label>`:''}
     ${R.pmode==='range'?`<label>Desde<input type="date" id="rD1" value="${R.d1}"></label><label>Hasta<input type="date" id="rD2" value="${R.d2}"></label>`:''}
-    <label>Universo de locales<select id="rUniv"><option value="auto" ${R.univ==='auto'?'selected':''}>Automático${anyLinks?' (asignados si hay lista)':' (los que respondieron)'}</option><option value="asig" ${R.univ==='asig'?'selected':''}>Solo asignados / participantes</option><option value="resp" ${R.univ==='resp'?'selected':''}>Todos los que respondieron</option>${hasRut?`<option value="rut" ${R.univ==='rut'?'selected':''}>Locales del rutero</option>`:''}</select></label>
+    <label>Universo de locales<select id="rUniv"><option value="auto" ${R.univ==='auto'?'selected':''}>Automático${anyLinks?' (asignados si hay lista)':' (los que respondieron)'}</option><option value="asig" ${R.univ==='asig'?'selected':''}>Solo asignados / participantes</option><option value="resp" ${R.univ==='resp'?'selected':''}>Los que respondieron en el periodo</option>${hasRut?`<option value="rut" ${R.univ==='rut'?'selected':''}>Locales del rutero</option>`:''}</select></label>
     ${hasRut?`<label>ECM<select id="rEcm"><option value="">todos</option>${[...new Set(S.rut.rows.map(x=>x.ecm).filter(Boolean))].sort().map(e=>`<option ${R.ecm===e?'selected':''}>${esc(e)}</option>`).join('')}</select></label>`:''}
     <label>Regional<select id="rReg"><option value="">todas</option>${regs.map(r=>`<option ${R.reg===r?'selected':''}>${r}</option>`).join('')}</select></label>
     ${R.view==='loc'?`<label>Cadena<select id="rCad"><option value="">todas</option>${cads.slice(0,60).map(r=>`<option ${R.cad===r?'selected':''}>${esc(r)}</option>`).join('')}</select></label><label>Buscar local<input type="text" id="rQ" value="${esc(R.q)}" style="width:160px"></label><label style="flex-direction:row;align-items:center;gap:5px;color:var(--ink)"><input type="checkbox" id="rBad" ${R.bad?'checked':''}> solo incumplimientos</label>`:''}
@@ -1488,11 +1489,13 @@ function renderT4(){
       let tr=html?`<tr><td>${esc(r.cad)}</td><td>${esc(r.name)}</td><td class="mut">${esc(r.m.code||'')}</td><td>${esc(r.reg)}</td>${hasRut?`<td>${esc(r.ecm)}</td>`:''}`:'';
       const csv=[r.cad,r.name,r.m.code||'',r.reg].concat(hasRut?[r.ecm]:[]);const v=[],t=[];
       cols.forEach((col,i)=>{if(col.num){const n=rv(r,col).num;v[col.num]=n==null?NaN:n;t[col.num]=colSums[i]}});
-      let run=null;const flush=()=>{if(run&&html)tr+=`<td colspan="${run.n}" class="mut${canEdit()?' ed-c':''}" data-ed="${addEd(r,run.first)}" ${canEdit()?'title="Clic para registrar un valor manual"':''} style="text-align:center;font-style:italic;background:#fbf3f3${multi&&run.first.first?';border-left:2px solid var(--acc2)':''}">No tiene encuesta</td>`;run=null};
+      const blankK=new Set();r.per.forEach((p,k)=>{if(p&&p.nrec>0&&!p.nman&&p.cells.length&&p.cells.every(c=>c.val==null))blankK.add(k)});
+      let run=null;const flush=()=>{if(run&&html)tr+=`<td colspan="${run.n}" class="mut${canEdit()?' ed-c':''}" data-ed="${addEd(r,run.first)}" ${canEdit()?'title="Clic para registrar un valor manual"':''} style="text-align:center;font-style:italic;background:${run.lab==='No tiene encuesta'?'#fbf3f3':'#f1f3f6'}${multi&&run.first.first?';border-left:2px solid var(--acc2)':''}">${run.lab}</td>`;run=null};
       cols.forEach((col,i)=>{
         if(col.hidden)return;
         const p0=col.k>=0?r.per[col.k]:null;
-        if(p0&&p0.nrec===0&&!p0.nman&&['field','calc','enc','last','cob'].includes(col.kind)){if(run&&run.k===col.k)run.n++;else{flush();run={k:col.k,n:1,first:col}}csv.push('No tiene encuesta');return}
+        if(p0&&p0.nrec===0&&!p0.nman&&['field','calc','enc','last','cob'].includes(col.kind)){if(run&&run.k===col.k)run.n++;else{flush();run={k:col.k,n:1,first:col,lab:'No tiene encuesta'}}csv.push('No tiene encuesta');return}
+        if(blankK.has(col.k)&&['field','calc'].includes(col.kind)){if(run&&run.k===col.k)run.n++;else{flush();run={k:col.k,n:1,first:col,lab:'Encuesta en blanco'}}csv.push('Encuesta en blanco');return}
         flush();
         if(col.kind==='calc'){const c=calcTxt(col,v,t);if(html)tr+=`<td class="num"${bl(col)}>${c.txt}</td>`;csv.push(c.csv);return}
         if(col.kind==='last'){const p=r.per[col.k];if(html)tr+=`<td class="mut"${bl(col)}>${p?dstr(p.last):''}</td>`;csv.push(p?dstr(p.last):'');return}
