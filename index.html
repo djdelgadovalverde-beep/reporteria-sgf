@@ -95,7 +95,7 @@ th[data-sort]{cursor:pointer}th[data-sort]:hover{background:#e3eeee}details.lk s
 <body>
 <div id="gate" style="position:fixed;inset:0;z-index:99999;background:#0f2f2c;display:flex;align-items:center;justify-content:center"><div style="background:#fff;border-radius:12px;padding:28px 30px;width:340px;box-shadow:0 10px 40px #0006"><div id="gateBox"><h2 id="gateTitle" style="margin:0 0 4px;font-size:18px;user-select:none">Reportería SGF</h2><div class="small mut" style="margin-bottom:14px">Ingresa la contraseña de acceso</div><input type="password" id="gatePw" placeholder="Contraseña" autocomplete="current-password" style="width:100%;padding:9px;font-size:15px"><div id="gateErr" class="small" style="color:#b91c1c;min-height:18px;margin:6px 0"></div><button class="b pri" id="gateGo" style="width:100%;padding:9px">Ingresar</button></div><div id="gateWait" style="display:none;text-align:center"><b>Cargando…</b><div class="small mut" id="gateMsg" style="margin-top:8px"></div></div></div></div>
 <header>
-  <div><h1 id="ttl" style="user-select:none">Reportería · estructura y validaciones</h1><div class="sub" id="hsub">SGF · Reportería</div></div><span id="hrole" class="pill p-ok" style="margin-left:10px"></span><button class="b" id="btnExitAdm" style="margin-left:10px;display:none">Salir de admin</button><button class="b" id="btnLogout" style="margin-left:6px;display:none">Cerrar sesión</button>
+  <div><h1 id="ttl" style="user-select:none">Reportería · estructura y validaciones</h1><div class="sub" id="hsub">SGF · Reportería</div></div><span id="hrole" class="pill p-ok" style="margin-left:10px"></span><span id="hsave" class="small" style="margin-left:10px;display:none;color:var(--acc)"></span><button class="b" id="btnExitAdm" style="margin-left:10px;display:none">Salir de admin</button><button class="b" id="btnLogout" style="margin-left:6px;display:none">Cerrar sesión</button>
   <button class="b" id="btnSet" style="margin-left:auto">⚙ Ajustes</button>
   <nav id="nav" style="margin-left:0">
     <button data-t="t1" class="on">1 · Archivo</button>
@@ -187,6 +187,7 @@ function toggleBase(n,v){S.cfg.off=S.cfg.off||{};if(v)delete S.cfg.off[n];else S
 const bname=n=>((S.cfg&&S.cfg.alias)||{})[n]||n;
 function saveCfg(){try{localStorage.setItem(CFG_KEY,JSON.stringify(S.cfg))}catch(e){}}
 S.cfg=Object.assign({f:{},assign:null,labels:{}},loadCfg());
+const LOCAL_CFG0=(()=>{try{return localStorage.getItem(CFG_KEY)}catch(e){return null}})(),LOCAL_RUT0=(()=>{try{return localStorage.getItem('reporteria_rutero_v1')}catch(e){return null}})();
 
 /* ============ lectura ============ */
 const fileEl=$('#file'),drop=$('#drop');
@@ -823,7 +824,8 @@ async function sb(path,opt={}){
   if(!r.ok)throw new Error((await r.text()).slice(0,300));
   return r.status===204?null:r.json().catch(()=>null)}
 const gmsg=t=>{const e=$('#gateMsg');if(e)e.textContent=t||''};
-async function loadFromSupa(){
+async function loadFromSupa(){S.loading=true;try{return await _loadFromSupa()}finally{S.loading=false}}
+async function _loadFromSupa(){
   gmsg('Cargando datos publicados…');
   const cfgs=await sb('rpt_config?select=key,value');const cm=Object.fromEntries(cfgs.map(x=>[x.key,x.value]));
   if(!cm.meta){throw new Error('Todavía no hay datos publicados. Ingresa como administrador para cargarlos.')}
@@ -846,6 +848,7 @@ function applyRole(){
   document.querySelectorAll('#nav button').forEach(b=>{b.style.display=(adm||b.dataset.t==='t4')?'':'none'});
   $('#btnSet').style.display=adm?'':'none';
   if(!adm){document.querySelectorAll('#nav button').forEach(x=>x.classList.toggle('on',x.dataset.t==='t4'));document.querySelectorAll('.tab').forEach(t=>t.classList.toggle('on',t.id==='t4'));renderT4()}
+  if(!adm)setSave('');
   $('#hrole').textContent=adm?'Administrador':'';$('#hrole').style.display=adm?'':'none';
   $('#btnExitAdm').style.display=adm?'':'none';$('#btnLogout').style.display=S.role?'':'none';
 }
@@ -890,35 +893,78 @@ $('#btnExitAdm').onclick=async()=>{
 /* ---------- 7 · publicar y accesos (solo admin) ---------- */
 const chunkRows=(rows)=>{const out=[];let cur=[],sz=0;for(const r of rows){let x=r.length;while(x>0&&(r[x-1]===null||r[x-1]===''||r[x-1]===undefined))x--;const rr=r.slice(0,x);const l=JSON.stringify(rr).length;if(cur.length&&(sz+l>900000||cur.length>=1500)){out.push(cur);cur=[];sz=0}cur.push(rr);sz+=l}if(cur.length)out.push(cur);return out.length?out:[[]]};
 async function upsertCfg(key,value){await sb('rpt_config?on_conflict=key',{method:'POST',headers:{Prefer:'resolution=merge-duplicates,return=minimal'},body:JSON.stringify({key,value,updated_at:new Date().toISOString()})})}
-async function publishStructure(){const cfg=JSON.parse(JSON.stringify(S.cfg));await upsertCfg('cfg',cfg);await upsertCfg('rutero',S.rut)}
-async function publishAll(setMsg){
+async function publishStructure(){await upsertCfg('cfg',JSON.parse(JSON.stringify(S.cfg)));await upsertCfg('rutero',S.rut)}
+/* guardado automático de estructura y rutero (solo admin) */
+let _asT=null;S.dirty=new Set();
+const setSave=t=>{const e=$('#hsave');if(e){e.textContent=t||'';e.style.display=t?'':'none'}};
+function autoSave(key){
+  if(S.role!=='admin'||!S.ses||S.loading)return;
+  S.dirty.add(key);clearTimeout(_asT);setSave('Guardando…');
+  _asT=setTimeout(async()=>{const ks=[...S.dirty];S.dirty.clear();
+    try{for(const k of ks)await upsertCfg(k,k==='cfg'?JSON.parse(JSON.stringify(S.cfg)):S.rut);setSave('✔ Guardado en Supabase')}
+    catch(e){ks.forEach(k=>S.dirty.add(k));setSave('⚠ No se guardó en Supabase')}},1200)}
+saveCfg=function(){if(S.role==='lector')return;_saveCfg();autoSave('cfg')};
+saveRut=function(){if(S.role==='lector')return;_saveRut();autoSave('rutero')};
+window.addEventListener('beforeunload',e=>{if(S.role==='admin'&&(S.dirty.size||_asT&&$('#hsave').textContent==='Guardando…')){e.preventDefault();e.returnValue=''}});
+/* bases: reemplazar o agregar sin repetir ID de encuesta */
+async function fetchPublishedSheet(name){const ps=await sb('rpt_sheets?select=part,rows&sheet=eq.'+encodeURIComponent(name)+'&order=part');return [].concat(...ps.map(p=>p.rows))}
+const hdrKeys=h=>{const c=new Map();return (h||[]).map(x=>{const k=norm(x);const n=(c.get(k)||0)+1;c.set(k,n);return k+'#'+n})};
+const sid=r=>String((r&&r[0])??'').trim();
+function dedupeBase(rows){const seen=new Set();let dup=0;const out=[rows[0]];for(const r of rows.slice(1)){const id=sid(r);if(id){if(seen.has(id)){dup++;continue}seen.add(id)}out.push(r)}return{rows:out,dup}}
+function mergeBase(oldRows,newRows){
+  if(!oldRows.length){const d=dedupeBase(newRows);return{rows:d.rows,added:d.rows.length-1,dup:d.dup,newCols:0}}
+  const oh=oldRows[0],nh=newRows[0]||[];const ok=hdrKeys(oh),nk=hdrKeys(nh);const hdr=oh.slice();const pos=new Map(ok.map((k,i)=>[k,i]));let newCols=0;
+  nk.forEach((k,i)=>{if(!pos.has(k)){pos.set(k,hdr.length);hdr.push(nh[i]);newCols++}});
+  const ids=new Set(oldRows.slice(1).map(sid).filter(Boolean));const out=[hdr,...oldRows.slice(1)];let added=0,dup=0;
+  for(const r of newRows.slice(1)){const id=sid(r);if(id&&ids.has(id)){dup++;continue}if(id)ids.add(id);const row=new Array(hdr.length).fill(null);nk.forEach((k,i)=>{row[pos.get(k)]=r[i]??null});out.push(row);added++}
+  return{rows:out,added,dup,newCols}}
+async function uploadSheet(name,kind,rows){
+  await sb('rpt_sheets?sheet=eq.'+encodeURIComponent(name),{method:'DELETE',headers:{Prefer:'return=minimal'}});
+  const ch=chunkRows(rows);for(let k=0;k<ch.length;k++)await sb('rpt_sheets',{method:'POST',headers:{Prefer:'return=minimal'},body:JSON.stringify([{sheet:name,part:k,kind,rows:ch[k]}])})}
+async function publishAll(mode,setMsg){
   const need=new Set();S.sheets.forEach(s=>{if(s.kind==='base'||s.kind==='stock')need.add(s.name)});(S.cfg.assign||[]).forEach(a=>{if(a.sheet)need.add(a.sheet)});
   const list=S.sheets.filter(s=>need.has(s.name));
   if(!list.length)throw new Error('Primero carga el Excel en la pestaña 1 (no hay bases en memoria).');
-  let i=0;
-  for(const s of list){i++;setMsg(`Subiendo ${s.name} (${i}/${list.length})…`);
-    await sb('rpt_sheets?sheet=eq.'+encodeURIComponent(s.name),{method:'DELETE',headers:{Prefer:'return=minimal'}});
-    const ch=chunkRows(s.rows);
-    for(let k=0;k<ch.length;k++){await sb('rpt_sheets',{method:'POST',headers:{Prefer:'return=minimal'},body:JSON.stringify([{sheet:s.name,part:k,kind:s.kind,rows:ch[k]}])})}}
-  setMsg('Limpiando hojas que ya no existen…');
-  const names=list.map(s=>s.name);
-  const ex=await sb('rpt_sheets?select=sheet&part=eq.0');
-  for(const e of ex)if(!names.includes(e.sheet))await sb('rpt_sheets?sheet=eq.'+encodeURIComponent(e.sheet),{method:'DELETE',headers:{Prefer:'return=minimal'}});
+  const metaRows=await sb('rpt_config?select=value&key=eq.meta');const oldOrder=(metaRows[0]&&metaRows[0].value.order)||[];
+  const rep=[];let i=0;
+  for(const s of list){i++;
+    if(s.kind==='base'){
+      if(mode==='append'){setMsg(`Comparando ${s.name} con lo publicado (${i}/${list.length})…`);const old=oldOrder.includes(s.name)?await fetchPublishedSheet(s.name):[];const m=mergeBase(old,s.rows);
+        setMsg(`Subiendo ${s.name} (${i}/${list.length})…`);await uploadSheet(s.name,s.kind,m.rows);rep.push(`${s.name}: +${m.added} nuevas${m.dup?`, ${m.dup} repetidas omitidas`:''}${m.newCols?`, ${m.newCols} columnas nuevas`:''} (total ${m.rows.length-1})`)}
+      else{const d=dedupeBase(s.rows);setMsg(`Subiendo ${s.name} (${i}/${list.length})…`);await uploadSheet(s.name,s.kind,d.rows);rep.push(`${s.name}: ${d.rows.length-1} encuestas${d.dup?`, ${d.dup} ID repetidos omitidos`:''}`)}}
+    else{setMsg(`Subiendo ${s.name} (${i}/${list.length})…`);await uploadSheet(s.name,s.kind,s.rows)}}
+  const names=list.map(s=>s.name);let order=names;
+  if(mode==='append')order=oldOrder.concat(names.filter(n=>!oldOrder.includes(n)));
+  else{setMsg('Quitando hojas que ya no vienen…');const ex=await sb('rpt_sheets?select=sheet&part=eq.0');for(const e of ex)if(!names.includes(e.sheet))await sb('rpt_sheets?sheet=eq.'+encodeURIComponent(e.sheet),{method:'DELETE',headers:{Prefer:'return=minimal'}})}
   setMsg('Guardando estructura…');await publishStructure();
-  await upsertCfg('meta',{order:names,at:new Date().toISOString(),file:S.file});
-}
+  await upsertCfg('meta',{order,at:new Date().toISOString(),file:S.file,mode});
+  return rep}
 function renderT7(){
   const el=$('#t7body');if(S.role!=='admin'){el.innerHTML='';return}
-  el.innerHTML=`<div class="msg small"><b>Publicar y accesos.</b> Lo que publiques aquí es lo que ven quienes entran con la contraseña de lectura (solo la pestaña Reporte). Las bases (hojas del Excel), la estructura (campos, reglas, orden, calculadas, listas de locales) y el rutero se guardan en Supabase. Las contraseñas no están escritas en esta página: se verifican en el servidor.</div>
-  <div class="card"><h2>Publicar</h2><div class="small mut" style="margin-bottom:8px">Excel cargado en memoria: <b>${esc(S.file||'—')}</b> · ${Object.keys(S.bases).length} bases</div>
-  <div class="row"><button class="b pri" id="pubAll">⬆ Publicar bases + estructura + rutero</button><button class="b" id="pubCfg">Publicar solo estructura y rutero</button><button class="b" id="pubReload">⟳ Cargar lo publicado</button></div><div class="small" id="pubMsg" style="margin-top:8px"></div></div>
+  let snap=null;try{const c=LOCAL_CFG0?JSON.parse(LOCAL_CFG0):null,r=LOCAL_RUT0?JSON.parse(LOCAL_RUT0):null;if(c||r)snap={c,r}}catch(e){}
+  const nF=snap&&snap.c&&snap.c.f?Object.keys(snap.c.f).length:0,nR=snap&&snap.r&&snap.r.rows?snap.r.rows.length:0;
+  el.innerHTML=`<div class="msg small"><b>Publicar y accesos.</b> Todo lo que ve el link sale de Supabase. La <b>estructura</b> (campos, reglas, orden, calculadas, resúmenes, nombres, listas de locales) y el <b>rutero</b> se guardan <b>solos</b> en Supabase cada vez que cambias algo como administrador (mira el aviso “Guardado en Supabase” arriba). Las <b>bases</b> se suben con el botón de abajo.</div>
+  <div class="card"><h2>Subir bases (encuestas)</h2><div class="small mut" style="margin-bottom:8px">Excel cargado en memoria: <b>${esc(S.file||'—')}</b> · ${Object.keys(S.bases).length} bases. Para subir uno nuevo, cárgalo primero en la pestaña 1.</div>
+   <div class="row" style="flex-direction:column;align-items:flex-start;gap:6px">
+    <label style="flex-direction:row;gap:6px;align-items:center;color:var(--ink)"><input type="radio" name="pubMode" value="append" checked> <b>Solo agregar</b> encuestas nuevas: se suman a lo publicado y <b>nunca se repite un ID de encuesta</b> (si el ID ya existe, se deja el publicado). Si cambió el orden de columnas, se acomodan por nombre de encabezado.</label>
+    <label style="flex-direction:row;gap:6px;align-items:center;color:var(--ink)"><input type="radio" name="pubMode" value="replace"> <b>Reemplazar todo</b>: lo publicado se cambia por este Excel (también sin ID repetidos). Las bases que no vengan en el Excel se quitan.</label></div>
+   <div class="row" style="margin-top:8px"><button class="b pri" id="pubAll">⬆ Subir bases</button><button class="b" id="pubCfg">Guardar estructura y rutero ahora</button><button class="b" id="pubReload">⟳ Cargar lo publicado</button></div><div class="small" id="pubMsg" style="margin-top:8px;white-space:pre-line"></div></div>
+  ${snap?`<div class="card" style="background:#fffaf0"><h2>Configuración guardada en este navegador</h2><div class="small mut">Encontré en este navegador una configuración anterior (${nF} campos configurados${nR?`, rutero con ${nR} locales`:''}). Si es la que armaste antes de usar Supabase, súbela para que todos la vean. <b>Reemplaza</b> la estructura${nR?' y el rutero':''} publicados.</div><div class="row" style="margin-top:8px"><button class="b" id="pubSnap">⬆ Usar esta configuración y guardarla en Supabase</button></div></div>`:''}
   <div class="card"><h2>Contraseñas de acceso</h2><div class="row"><label>Nueva contraseña de lectura (reporte)<input type="password" id="pwL" autocomplete="new-password" style="width:220px"></label><button class="b" id="pwLgo">Cambiar</button></div>
   <div class="row" style="margin-top:8px"><label>Nueva contraseña de administrador<input type="password" id="pwA" autocomplete="new-password" style="width:220px"></label><button class="b" id="pwAgo">Cambiar</button></div><div class="small" id="pwMsg" style="margin-top:8px"></div><div class="small mut">Mínimo 6 caracteres. Los cambios aplican al próximo ingreso.</div></div>`;
   const msg=t=>{$('#pubMsg').textContent=t};
-  const run=async(fn)=>{for(const id of['pubAll','pubCfg','pubReload'])$('#'+id).disabled=true;try{await fn()}catch(e){msg('⚠ '+e.message)}for(const id of['pubAll','pubCfg','pubReload'])$('#'+id).disabled=false};
-  $('#pubAll').onclick=()=>run(async()=>{await publishAll(msg);msg('✔ Publicado '+new Date().toLocaleString('es-EC'))});
-  $('#pubCfg').onclick=()=>run(async()=>{msg('Guardando…');await publishStructure();msg('✔ Estructura y rutero publicados')});
-  $('#pubReload').onclick=()=>run(async()=>{msg('Cargando…');await loadFromSupa();applyRole();renderAll();msg('✔ Cargado lo publicado')});
+  const ids=['pubAll','pubCfg','pubReload'];
+  const run=async(fn)=>{ids.forEach(id=>$('#'+id).disabled=true);try{await fn()}catch(e){msg('⚠ '+e.message)}ids.forEach(id=>$('#'+id)&&($('#'+id).disabled=false))};
+  $('#pubAll').onclick=()=>run(async()=>{const mode=el.querySelector('[name=pubMode]:checked').value;
+    if(mode==='replace'&&!confirm('¿Reemplazar TODAS las bases publicadas por este Excel?'))return;
+    const rep=await publishAll(mode,msg);msg('Recargando lo publicado…');S.loading=true;try{await loadFromSupa()}finally{S.loading=false}applyRole();renderAll();
+    $('#pubMsg').textContent='✔ Bases subidas ('+(mode==='append'?'solo agregar':'reemplazar todo')+') '+new Date().toLocaleString('es-EC')+'\n'+rep.join('\n')});
+  $('#pubCfg').onclick=()=>run(async()=>{msg('Guardando…');await publishStructure();setSave('✔ Guardado en Supabase');msg('✔ Estructura y rutero guardados')});
+  $('#pubReload').onclick=()=>run(async()=>{msg('Cargando…');S.loading=true;try{await loadFromSupa()}finally{S.loading=false}applyRole();renderAll();msg('✔ Cargado lo publicado')});
+  if($('#pubSnap'))$('#pubSnap').onclick=()=>run(async()=>{if(!confirm('¿Reemplazar la estructura'+(nR?' y el rutero':'')+' publicados por la configuración de este navegador?'))return;
+    if(snap.c)S.cfg=Object.assign({f:{},assign:null,labels:{}},snap.c);if(snap.r&&snap.r.rows)S.rut={rows:snap.r.rows||[],pdv:snap.r.pdv||[]};
+    S.loading=true;try{buildAssignments();indexBases()}finally{S.loading=false}
+    msg('Guardando en Supabase…');await publishStructure();_saveCfg();_saveRut();renderAll();msg('✔ Configuración de este navegador guardada en Supabase')});
   const pw=async(t,id)=>{const v=$('#'+id).value;try{await sb('rpc/rpt_set_password',{method:'POST',body:JSON.stringify({target:t,newpw:v})});$('#pwMsg').textContent='✔ Contraseña de '+(t==='lector'?'lectura':'administrador')+' actualizada';$('#'+id).value=''}catch(e){$('#pwMsg').textContent='⚠ '+(e.message.match(/"message":"([^"]+)/)||[0,e.message])[1]}};
   $('#pwLgo').onclick=()=>pw('lector','pwL');$('#pwAgo').onclick=()=>pw('admin','pwA');
 }
