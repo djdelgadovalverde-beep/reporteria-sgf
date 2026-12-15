@@ -69,6 +69,7 @@ dialog .bd{padding:14px 16px;max-height:70vh;overflow:auto}
 dialog .ft{padding:10px 16px;border-top:1px solid var(--line);display:flex;gap:8px;justify-content:flex-end}
 .rule{border:1px solid var(--line);border-radius:8px;padding:10px;margin-bottom:10px;background:#fbfcfd}
 .rule .r{display:flex;gap:8px;flex-wrap:wrap;align-items:flex-end;margin-bottom:8px}
+.rule .r label{display:flex;flex-direction:column;gap:2px;color:var(--mut);font-size:12px}
 .chips{display:flex;flex-wrap:wrap;gap:4px}
 .chips label{flex-direction:row;align-items:center;gap:4px;border:1px solid var(--line);border-radius:12px;padding:1px 8px;background:#fff;color:var(--ink);cursor:pointer}
 .chips label.on{background:var(--acc2);border-color:var(--acc)}
@@ -88,6 +89,7 @@ th.selth{padding:2px 6px;background:#f3f6f6}
 td[data-ti]{cursor:help}
 body.viewer #rtab .cn,body.viewer #rtab .sub1,body.viewer #rtab .fx{display:none}
 th[data-sort]{cursor:pointer}th[data-sort]:hover{background:#e3eeee}details.lk summary{cursor:pointer;color:var(--acc);font-size:12px}details.lk .lkbox{max-height:170px;overflow:auto;border:1px solid var(--line);border-radius:6px;padding:4px 6px;background:#fff;margin-top:3px;min-width:240px}details.lk .lkbox label{display:block;font-size:11.5px;white-space:nowrap}
+.fbtn{border:0;background:none;color:var(--mut);cursor:pointer;padding:0 3px;margin-left:3px;font-size:11px;border-radius:3px}.fbtn:hover{color:var(--acc)}.fbtn.on{background:var(--acc);color:#fff}
 .kpi{display:flex;gap:10px;flex-wrap:wrap;margin-bottom:12px}
 .kpi .tile{min-width:150px}
 @media(max-width:900px){.grid2{grid-template-columns:1fr}}
@@ -1074,6 +1076,106 @@ function bindCalcReqs(el){
   el.querySelectorAll('[data-rno]').forEach(b=>b.onclick=async()=>{if(!confirm('¿Rechazar esta solicitud?'))return;try{await upd(+b.dataset.rno,'rechazada');renderT8()}catch(e){alert('No se pudo rechazar: '+sbMsg(e))}});
 }
 
+/* ---------- filtros por encabezado y filtro avanzado ---------- */
+const FOPS={
+ sino:[['si','es SI'],['no','es NO'],['empty','sin dato'],['filled','con dato']],
+ num:[['eq','='],['ne','≠'],['gt','>'],['ge','≥'],['lt','<'],['le','≤'],['bt','entre'],['empty','sin dato'],['filled','con dato']],
+ txt:[['has','contiene'],['nhas','no contiene'],['eq','es igual a'],['ne','es distinto de'],['sw','empieza con'],['in','es uno de (separa con coma)'],['empty','vacío'],['filled','no vacío']]};
+const fNeeds=op=>['empty','filled','si','no'].includes(op)?0:op==='bt'?2:1;
+const fSv=(v,type)=>type==='sino'?(v===1?'SI':v===0?'NO':''):(v==null||(typeof v==='number'&&isNaN(v))?'':String(v));
+function condPass(v,type,c){
+  const empty=v==null||v===''||(typeof v==='number'&&isNaN(v));
+  switch(c.op){case'empty':return empty;case'filled':return !empty;case'si':return v===1;case'no':return v===0}
+  if(c.op==='in'){const s=norm(fSv(v,type));return (c.list||[]).some(x=>norm(x)===s)}
+  if(type==='num'){
+    if(empty)return c.op==='ne';
+    const a=parseFloat(String(c.v1).replace(',','.')),b=parseFloat(String(c.v2).replace(',','.'));if(isNaN(a))return true;
+    switch(c.op){case'eq':return Math.abs(v-a)<1e-9;case'ne':return Math.abs(v-a)>=1e-9;case'gt':return v>a;case'ge':return v>=a;case'lt':return v<a;case'le':return v<=a;case'bt':return isNaN(b)?v>=a:(v>=Math.min(a,b)&&v<=Math.max(a,b))}
+    return true}
+  const t=norm(fSv(v,type)),q=norm(c.v1);
+  switch(c.op){case'has':return t.includes(q);case'nhas':return !t.includes(q);case'eq':return t===q;case'ne':return t!==q;case'sw':return t.startsWith(q)}
+  return true}
+function condTxt(c,type){
+  const o=((FOPS[type]||[]).find(x=>x[0]===c.op)||[0,c.op])[1];
+  if(c.op==='in'){const l=c.list||[];return l.length<=3?l.map(x=>x===''?'(vacío)':x).join(', ')||'ninguno':l.length+' valores'}
+  if(fNeeds(c.op)===0)return o;if(c.op==='bt')return 'entre '+c.v1+' y '+c.v2;return o+' '+c.v1}
+function buildFilterCtx(R,cols,rows,rv,numOf,multi,results){
+  const sums=cols.map(col=>rows.reduce((a,r)=>{const v=rv(r,col).num;return a+(v==null?0:v)},0));
+  const vec=r=>{const v=[],t=[];cols.forEach((c,i)=>{if(c.num){const n=rv(r,c).num;v[c.num]=n==null?NaN:n;t[c.num]=sums[i]}});return[v,t]};
+  const info=new Map();
+  [['f_cad','Cadena',r=>r.cad],['f_ecm','ECM',r=>r.ecm||''],['f_name','Local',r=>r.name],['f_code','Código',r=>r.m.code||''],['f_reg','Regional',r=>r.reg||'']].forEach(([k,l,g])=>info.set(k,{key:k,label:l,type:'txt',get:g}));
+  cols.filter(c=>['field','uni','con','enc','asg','calc'].includes(c.kind)).forEach(c=>{
+    const type=c.kind==='field'?(c.c.type==='sino'?'sino':c.c.type==='numero'?'num':'txt'):c.kind==='calc'?(c.cc.fmt==='sino'?'sino':'num'):'num';
+    const get=c.kind==='calc'?(r=>{const [v,t]=vec(r);let x;try{x=c.fn(v,t)}catch(e){x=NaN}if(typeof x==='boolean')x=x?1:0;return x==null||(typeof x==='number'&&isNaN(x))?null:x}):(r=>rv(r,c).raw);
+    info.set(c.key,{key:c.key,label:(multi&&c.k>=0?bname(results[c.k].B.name)+' · ':'')+String(c.label),type,get,col:c})});
+  const cfs=Object.entries(R.cf).filter(([k])=>info.has(k));
+  const cs=R.adv.conds.filter(c=>info.has(c.key));
+  const exprFn=R.adv.exprK?compileCalc({expr:R.adv.exprK},numOf):null;
+  const pass=r=>{
+    for(const [k,c] of cfs){const i=info.get(k);if(!condPass(i.get(r),i.type,c))return false}
+    if(cs.length){const res=cs.map(c=>{const i=info.get(c.key);return condPass(i.get(r),i.type,c)});if(!(R.adv.mode==='any'?res.some(Boolean):res.every(Boolean)))return false}
+    if(exprFn){const [v,t]=vec(r);let x;try{x=exprFn(v,t)}catch(e){x=NaN}if(!x||(typeof x==='number'&&isNaN(x)))return false}
+    return true};
+  return{info,cfs,cs,hasExpr:!!exprFn,any:!!(cfs.length||cs.length||exprFn),pass,nAdv:cs.length+(exprFn?1:0)}}
+function fltDialog(key){
+  const X=S.fctx;if(!X)return;const I=X.info.get(key);if(!I)return;const R=X.R,cur=R.cf[key]||null;
+  const m=new Map();X.rowsAll.forEach(r=>{const s=fSv(I.get(r),I.type);m.set(s,(m.get(s)||0)+1)});
+  const listMode=I.type!=='num'&&m.size<=400;
+  $('#dlgT').textContent='Filtrar · '+I.label;let body;
+  if(listMode){
+    const ord=I.type==='sino'?['SI','NO','']:[...m.keys()].sort((a,b)=>a===''?1:b===''?-1:a.localeCompare(b,'es',{numeric:true}));
+    const sel=cur&&cur.op==='in'?new Set(cur.list.map(norm)):null;
+    body=`<div class="row"><label style="flex:1">Buscar<input type="text" id="fQ" style="width:100%"></label><button class="b" id="fAll">Todos</button><button class="b" id="fNone">Ninguno</button></div><div class="scroll" style="max-height:46vh;padding:6px" id="fList">${ord.map(v=>`<label style="display:flex;gap:8px;align-items:center;padding:3px 0;color:var(--ink)" data-t="${esc(norm(v))}"><input type="checkbox" value="${esc(v)}" ${!sel||sel.has(norm(v))?'checked':''}> <span>${esc(v===''?'(vacío)':v)}</span> <span class="mut small" style="margin-left:auto">${m.get(v)||0}</span></label>`).join('')}</div>`}
+  else{const ops=FOPS[I.type];const c0=cur&&cur.op!=='in'?cur:{op:ops[0][0],v1:cur&&cur.op==='in'?(cur.list||[]).join(', '):'',v2:''};
+    body=`<div class="row"><label>Condición<select id="fOp">${ops.map(([k,l])=>`<option value="${k}" ${c0.op===k?'selected':''}>${l}</option>`).join('')}</select></label><label id="fL1">Valor<input id="fV1" type="${I.type==='num'&&c0.op!=='in'?'number':'text'}" step="any" value="${esc(c0.v1??'')}"></label><label id="fL2">y<input id="fV2" type="number" step="any" value="${esc(c0.v2??'')}"></label></div>`}
+  $('#dlgB').innerHTML=body;
+  $('#dlgF').innerHTML=`${cur?'<button class="b" id="fDel" style="margin-right:auto">Quitar filtro</button>':''}<button class="b" onclick="dlg.close()">Cancelar</button><button class="b pri" id="fOk">Aplicar</button>`;
+  if(listMode){const L=$('#fList');
+    $('#fQ').oninput=e=>{const q=norm(e.target.value);L.querySelectorAll('label').forEach(l=>l.style.display=l.dataset.t.includes(q)?'':'none')};
+    $('#fAll').onclick=()=>L.querySelectorAll('label').forEach(l=>{if(l.style.display!=='none')l.querySelector('input').checked=true});
+    $('#fNone').onclick=()=>L.querySelectorAll('label').forEach(l=>{if(l.style.display!=='none')l.querySelector('input').checked=false});
+    $('#fOk').onclick=()=>{const all=[...L.querySelectorAll('input')],on=all.filter(x=>x.checked);if(on.length===all.length)delete R.cf[key];else R.cf[key]={op:'in',list:on.map(x=>x.value)};dlg.close();X.re()}}
+  else{const sync=()=>{const n=fNeeds($('#fOp').value);$('#fL1').style.display=n>=1?'':'none';$('#fL2').style.display=n>=2?'':'none';$('#fV1').type=I.type==='num'&&$('#fOp').value!=='in'?'number':'text'};$('#fOp').onchange=sync;sync();
+    $('#fOk').onclick=()=>{const op=$('#fOp').value,n=fNeeds(op),v1=$('#fV1').value.trim(),v2=$('#fV2').value.trim();
+      if(n>=1&&v1===''){alert('Escribe un valor');return}if(n===2&&v2===''){alert('Escribe el segundo valor');return}
+      R.cf[key]=op==='in'?{op,list:v1.split(',').map(x=>x.trim()).filter(Boolean)}:{op,v1,v2};dlg.close();X.re()}}
+  if($('#fDel'))$('#fDel').onclick=()=>{delete R.cf[key];dlg.close();X.re()};
+  dlg.showModal()}
+function advDialog(){
+  const X=S.fctx;if(!X)return;const R=X.R;let adv=JSON.parse(JSON.stringify(R.adv));const keys=[...X.info.values()],isAdm=S.role==='admin';
+  const toUi=e=>e.replace(/\{([^}]+)\}/g,(m,k)=>X.numOf[k]?'C'+X.numOf[k]:'?'),toStore=e=>e.replace(/C(\d+)/g,(m,n)=>{const c=X.numCols[+n-1];return c?'{'+c.key+'}':'?'});
+  const optsCol=sel=>'<option value="">— elige la columna —</option>'+keys.map(i=>`<option value="${esc(i.key)}" ${sel===i.key?'selected':''}>${esc(i.label)}</option>`).join('');
+  const draw=()=>{
+    $('#dlgT').textContent='Filtro avanzado';
+    $('#dlgB').innerHTML=`<p class="small mut">Deja solo los locales que cumplen las condiciones. Se aplica junto con los filtros de cada encabezado y los resúmenes se recalculan con los locales que quedan.</p>
+    <div class="row"><label>Combinar las condiciones<select id="aMode"><option value="all" ${adv.mode!=='any'?'selected':''}>Cumplir TODAS (Y)</option><option value="any" ${adv.mode==='any'?'selected':''}>Cumplir ALGUNA (O)</option></select></label></div>
+    ${adv.conds.map((c,i)=>{const I=X.info.get(c.key);const ops=I?FOPS[I.type]:[];const n=c.op?fNeeds(c.op):0;
+      return`<div class="rule" data-i="${i}"><div class="r"><label>Columna<select data-a="key" style="max-width:300px">${optsCol(c.key)}</select></label>
+      <label>Condición<select data-a="op">${I?ops.map(([k,l])=>`<option value="${k}" ${c.op===k?'selected':''}>${l}</option>`).join(''):'<option value="">—</option>'}</select></label>
+      ${n>=1?`<label>Valor<input data-a="v1" type="${I&&I.type==='num'&&c.op!=='in'?'number':'text'}" step="any" value="${esc(c.v1??'')}" style="width:130px"></label>`:''}
+      ${n>=2?`<label>y<input data-a="v2" type="number" step="any" value="${esc(c.v2??'')}" style="width:110px"></label>`:''}
+      <button class="b" data-adel="${i}" title="Quitar condición">✕</button></div></div>`}).join('')||'<div class="small mut" style="margin-bottom:8px">Aún no hay condiciones.</div>'}
+    <button class="b" id="aAdd">+ Agregar condición</button>
+    ${isAdm?`<div class="rule" style="margin-top:12px"><label>Fórmula adicional (opcional; se debe cumplir además)<input type="text" id="aExpr" value="${esc(adv.exprK?toUi(adv.exprK):'')}" placeholder="Ej. C3>=C4 Y C2>0" style="width:100%"></label><div class="chips" id="aCols" style="margin-top:6px">${X.numCols.map(c=>`<label data-ins="C${c.num}" title="${esc(c.label)}"><span class="cn">C${c.num}</span> ${esc(String(c.label).slice(0,26))}</label>`).join('')}</div><div class="small mut">Usa los códigos C#, + − × ÷, comparaciones (&gt; &lt; &gt;= &lt;= = ≠), "SI"/"NO" y Y / O.</div></div>`:''}`;
+    $('#aMode').onchange=e=>{adv.mode=e.target.value};
+    $('#aAdd').onclick=()=>{adv.conds.push({key:'',op:'',v1:'',v2:''});draw()};
+    $('#dlgB').querySelectorAll('[data-adel]').forEach(b=>b.onclick=()=>{adv.conds.splice(+b.dataset.adel,1);draw()});
+    $('#dlgB').querySelectorAll('.rule[data-i]').forEach(box=>{const c=adv.conds[+box.dataset.i];
+      box.querySelector('[data-a=key]').onchange=e=>{c.key=e.target.value;const I=X.info.get(c.key);c.op=I?FOPS[I.type][0][0]:'';c.v1='';c.v2='';draw()};
+      box.querySelector('[data-a=op]').onchange=e=>{c.op=e.target.value;draw()};
+      box.querySelectorAll('[data-a=v1],[data-a=v2]').forEach(inp=>inp.oninput=()=>{c[inp.dataset.a]=inp.value})});
+    if(isAdm&&$('#aCols'))$('#aCols').querySelectorAll('[data-ins]').forEach(l=>l.onclick=()=>{const ex=$('#aExpr');const a=ex.selectionStart??ex.value.length,b=ex.selectionEnd??a;ex.value=ex.value.slice(0,a)+l.dataset.ins+ex.value.slice(b);ex.focus()})};
+  draw();
+  $('#dlgF').innerHTML='<button class="b" id="aClr" style="margin-right:auto">Quitar filtro avanzado</button><button class="b" onclick="dlg.close()">Cancelar</button><button class="b pri" id="aOk">Aplicar</button>';
+  $('#aClr').onclick=()=>{R.adv={mode:'all',conds:[],exprK:''};dlg.close();X.re()};
+  $('#aOk').onclick=()=>{
+    const conds=adv.conds.filter(c=>c.key&&c.op);
+    for(let i=0;i<conds.length;i++){const c=conds[i],n=fNeeds(c.op);if((n>=1&&String(c.v1).trim()==='')||(n===2&&String(c.v2).trim()==='')){alert('Falta el valor en la condición '+(i+1));return}
+      if(c.op==='in')c.list=String(c.v1).split(',').map(x=>x.trim()).filter(Boolean)}
+    let exprK='';if(isAdm){const ui=($('#aExpr').value||'').trim();if(ui){const st=toStore(ui);const fn=compileCalc({expr:st},X.numOf);if(!fn||st.includes('?')){alert('Fórmula inválida. Usa códigos C1 a C'+X.numCols.length+', números, "SI"/"NO", + - * / ( ) > < >= <= = ≠, Y, O.');return}exprK=st}}
+    R.adv={mode:adv.mode,conds,exprK};dlg.close();X.re()};
+  dlg.showModal()}
+
 /* ---------- 7 · publicar y accesos (solo admin) ---------- */
 const chunkRows=(rows)=>{const out=[];let cur=[],sz=0;for(const r of rows){let x=r.length;while(x>0&&(r[x-1]===null||r[x-1]===''||r[x-1]===undefined))x--;const rr=r.slice(0,x);const l=JSON.stringify(rr).length;if(cur.length&&(sz+l>900000||cur.length>=1500)){out.push(cur);cur=[];sz=0}cur.push(rr);sz+=l}if(cur.length)out.push(cur);return out.length?out:[[]]};
 async function upsertCfg(key,value){await sb('rpt_config?on_conflict=key',{method:'POST',headers:{Prefer:'resolution=merge-duplicates,return=minimal'},body:JSON.stringify({key,value,updated_at:new Date().toISOString()})})}
@@ -1409,6 +1511,17 @@ function renderT4(){
     switch(col.kind){case'uni':return{raw:1,num:1};case'con':return{raw:p.nrec>0?1:0,num:p.nrec>0?1:0};case'enc':return{raw:p.nrec,num:p.nrec};
       case'asg':{const v=p.asg&&p.asg[col.a];return{raw:v??null,num:v??null}}
       default:{const c=p.cells[col.j];let num=null;if(c.val!=null)num=(col.c.type==='sino'||col.c.type==='numero')?c.val:1;return{raw:c.val,num,cell:c,p}}}};
+  R.cf=R.cf||{};R.adv=R.adv||{mode:'all',conds:[],exprK:''};
+  const rowsAll=rows,nAll=rows.length;
+  const X=buildFilterCtx(R,cols,rows,rv,numOf,multi,results);
+  X.R=R;X.rowsAll=rowsAll;X.numOf=numOf;X.numCols=cols.filter(c=>c.num).map(c=>({key:c.key,num:c.num,label:(multi&&c.k>=0?bname(results[c.k].B.name)+' · ':'')+c.label}));X.re=()=>renderT4();S.fctx=X;
+  if(X.any)rows=rows.filter(X.pass);
+  const FIXF=GV?{_name:R.view==='ecm'?'f_ecm':'f_cad'}:{_cad:'f_cad',_name:'f_name',_code:'f_code',_reg:'f_reg',_ecm:'f_ecm'};
+  const fbtn=key=>{const k=FIXF[key]||key;return X.info.has(k)?`<button class="fbtn${R.cf[k]?' on':''}" data-flt="${esc(k)}" title="Filtrar esta columna">▾</button>`:''};
+  const fchips=(()=>{if(!X.any)return'';const chip=(t,del)=>`<span class="pill p-warn" style="margin:0 4px 4px 0">${t} <button class="lnk" data-fdel="${esc(del)}" style="text-decoration:none" title="Quitar este filtro">✕</button></span>`;
+    let c=X.cfs.map(([k,v])=>{const i=X.info.get(k);return chip(esc(i.label)+': '+esc(condTxt(v,i.type)),k)}).join('');
+    if(X.nAdv)c+=chip('Filtro avanzado: '+[X.cs.length?X.cs.length+(X.cs.length>1?' condiciones ('+(R.adv.mode==='any'?'alguna':'todas')+')':' condición'):'',X.hasExpr?'fórmula':''].filter(Boolean).join(' + '),'ADV');
+    return`<div class="small" style="margin:-2px 0 8px">${c}<button class="lnk" id="fClear">Limpiar todos los filtros</button></div>`})();
   const colSums=cols.map(col=>rows.reduce((a,r)=>{const v=rv(r,col).num;return a+(v==null?0:v)},0));
   const isSino=col=>col.kind==='field'&&col.c.type==='sino';
   const showAgg=(v,col)=>v==null?'–':colAggOf(col)==='pct'?fmt(v)+'%':fmt(v);
@@ -1445,7 +1558,7 @@ function renderT4(){
   const chipHidden=names.length-chipNames.length;
   // ---- filtros
   const fsum=[R.bases.map(bname).join(', '),GV?(R.view==='ecm'?'por ECM':'por cadena'):'por local',plabel,R.ecm&&'ECM '+R.ecm,R.reg,R.cad].filter(Boolean).join(' · ');
-  let h=`<div class="card"><div class="row" style="align-items:center">${foldBtn('t4')}<span class="small mut" data-foldsum="t4" style="${foldOpen('t4')?'display:none':''};flex:1;min-width:120px">${esc(fsum)}</span><span style="margin-left:auto"></span><button class="b" id="rCalc">ƒ Columna calculada</button><button class="b" id="rCsv">Exportar CSV</button><button class="b pri" id="rXls">Exportar Excel</button></div><div data-foldbody="t4" style="${foldStyle('t4')}"><div class="row"><label style="flex:1">Campañas (marca una o varias${chipHidden?' · '+chipHidden+' sin datos en el periodo, ocultas':''})<div class="chips" id="rBases" data-h="${chipHidden}">${chipNames.map(n=>`<label class="${R.bases.includes(n)?'on':''}"><input type="checkbox" value="${esc(n)}" ${R.bases.includes(n)?'checked':''}>${esc(bname(n))}</label>`).join('')}</div></label></div><div class="row">
+  let h=`<div class="card"><div class="row" style="align-items:center">${foldBtn('t4')}<span class="small mut" data-foldsum="t4" style="${foldOpen('t4')?'display:none':''};flex:1;min-width:120px">${esc(fsum)}</span><span style="margin-left:auto"></span><button class="b" id="rAdv">⚙ Filtro avanzado${X.nAdv?' ('+X.nAdv+')':''}</button><button class="b" id="rCalc">ƒ Columna calculada</button><button class="b" id="rCsv">Exportar CSV</button><button class="b pri" id="rXls">Exportar Excel</button></div><div data-foldbody="t4" style="${foldStyle('t4')}"><div class="row"><label style="flex:1">Campañas (marca una o varias${chipHidden?' · '+chipHidden+' sin datos en el periodo, ocultas':''})<div class="chips" id="rBases" data-h="${chipHidden}">${chipNames.map(n=>`<label class="${R.bases.includes(n)?'on':''}"><input type="checkbox" value="${esc(n)}" ${R.bases.includes(n)?'checked':''}>${esc(bname(n))}</label>`).join('')}</div></label></div><div class="row">
     <label>Ver por<div class="seg"><button data-v="cad" class="${GV?'on':''}">Cadena</button><button data-v="loc" class="${R.view==='loc'?'on':''}">Local</button>${hasRut?`<button data-v="ecm" class="${R.view==='ecm'?'on':''}">ECM</button>`:''}</div></label>
     <label>Periodo<select id="rPm">${[['week','Una semana'],['weeks','Varias semanas'],['month','Un mes'],['range','Rango de fechas'],['all','Todo']].map(([v,l])=>`<option value="${v}" ${R.pmode===v?'selected':''}>${l}</option>`).join('')}</select></label>
     ${R.pmode==='week'||R.pmode==='weeks'?`<label>${R.pmode==='weeks'?'Desde':'Semana'}<select id="rWk">${weeks.map(w=>`<option value="${w}" ${R.wk===w?'selected':''}>${wkLabel(w)}</option>`).join('')}</select></label>`:''}
@@ -1458,9 +1571,10 @@ function renderT4(){
     ${R.view==='loc'?`<label>Cadena<select id="rCad"><option value="">todas</option>${cads.slice(0,60).map(r=>`<option ${R.cad===r?'selected':''}>${esc(r)}</option>`).join('')}</select></label><label>Buscar local<input type="text" id="rQ" value="${esc(R.q)}" style="width:160px"></label><label style="flex-direction:row;align-items:center;gap:5px;color:var(--ink)"><input type="checkbox" id="rBad" ${R.bad?'checked':''}> solo incumplimientos</label>`:''}
     <label>Ordenar por<select id="rSortK"><option value="">— orden por defecto —</option>${fixedH.map((t,i)=>`<option value="${fixedK[i]}" ${sk&&sk.k===fixedK[i]?'selected':''}>${t}</option>`).join('')}${cols.filter(c=>!c.hidden&&c.kind!=='nodata').map(c=>`<option value="${esc(c.key)}" ${sk&&sk.k===c.key?'selected':''}>${esc((multi&&c.k>=0?bname(results[c.k].B.name)+' · ':'')+String(c.label).slice(0,40))}</option>`).join('')}</select></label><div class="seg" style="align-self:flex-end"><button id="rSortA" class="${sk&&sk.d>0?'on':''}" title="Ascendente">▲ Asc</button><button id="rSortD" class="${sk&&sk.d<0?'on':''}" title="Descendente">▼ Desc</button></div>
     </div></div>
-    <div class="small mut" style="margin-bottom:8px">${hiddenN.length?`<span class="pill p-warn">Sin datos en este periodo, ocultas: ${hiddenN.map(esc).join(', ')}</span> `:''}${rows.length} locales · ${esc(plabel)} · qué columnas se ven y su orden se define en “Campos y reglas”</div>`;
+    <div class="small mut" style="margin-bottom:8px">${hiddenN.length?`<span class="pill p-warn">Sin datos en este periodo, ocultas: ${hiddenN.map(esc).join(', ')}</span> `:''}${X.any?rows.length+' de '+nAll:rows.length} locales · ${esc(plabel)} · qué columnas se ven y su orden se define en “Campos y reglas”</div>`;
+  h+=fchips;
   // ---- cabecera
-  const sortTh=(html,key)=>html.replace(/^<th/,`<th data-sort="${esc(key)}" title="Clic para ordenar ▲▼"`).replace(/<\/th>$/,arrow(key)+'</th>');
+  const sortTh=(html,key)=>html.replace(/^<th/,`<th data-sort="${esc(key)}" title="Clic para ordenar ▲▼"`).replace(/<\/th>$/,()=>arrow(key)+fbtn(key)+'</th>');
   const thOf0=col=>{
     if(col.kind==='calc')return`<th class="num"${bl(col)} style="background:#fdf5e4" ${col.na?'title="usa una columna que no está visible en esta vista"':''}><span class="fx">ƒ </span>${esc(col.cc.label)}${col.cc.tmp?`<span class="pill p-warn" style="display:block;font-size:10px;margin-top:2px">${col.cc.req?'pendiente':'temporal'}</span>`:''}</th>`;
     if(col.kind==='cob'||col.kind==='last')return`<th class="num"${bl(col)}>${esc(col.label)}</th>`;
@@ -1594,6 +1708,10 @@ function renderT4(){
   if($('#rMonth'))$('#rMonth').onchange=e=>{R.month=e.target.value;re()};
   if($('#rD1'))$('#rD1').onchange=e=>{R.d1=e.target.value;re()};
   if($('#rD2'))$('#rD2').onchange=e=>{R.d2=e.target.value;re()};
+  $('#t4body').querySelectorAll('[data-flt]').forEach(b=>b.onclick=e=>{e.stopPropagation();fltDialog(b.dataset.flt)});
+  $('#rAdv').onclick=advDialog;
+  $('#t4body').querySelectorAll('[data-fdel]').forEach(b=>b.onclick=()=>{if(b.dataset.fdel==='ADV')R.adv={mode:'all',conds:[],exprK:''};else delete R.cf[b.dataset.fdel];re()});
+  if($('#fClear'))$('#fClear').onclick=()=>{R.cf={};R.adv={mode:'all',conds:[],exprK:''};re()};
   $('#t4body').querySelectorAll('th[data-sort]').forEach(th=>th.onclick=e=>{if(e.target.closest('button'))return;const k=th.dataset.sort;R.sort=!R.sort||R.sort.k!==k?{k,d:1}:R.sort.d>0?{k,d:-1}:null;re()});
   $('#rSortK').onchange=e=>{R.sort=e.target.value?{k:e.target.value,d:R.sort?R.sort.d:1}:null;re()};
   $('#rSortA').onclick=()=>{if(R.sort){R.sort.d=1;re()}else alert('Primero elige la columna en “Ordenar por”')};
