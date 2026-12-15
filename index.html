@@ -94,7 +94,7 @@ th[data-sort]{cursor:pointer}th[data-sort]:hover{background:#e3eeee}details.lk s
 .kpi .tile{min-width:150px}
 @media(max-width:900px){.grid2{grid-template-columns:1fr}}
 
-.gm #rExec,.gm #rAdv,.gm #rCalc,.gm #rCsv,.gm #rXls,.gm label:has([data-v]),.gm label:has(#rSortK),.gm .seg:has(#rSortA),.gm label:has(#rQ),.gm label:has(#rBad),.gm #fClear{display:none!important}
+.gm #rAdv,.gm #rCalc,.gm #rCsv,.gm #rXls,.gm label:has([data-v]),.gm label:has(#rSortK),.gm .seg:has(#rSortA),.gm label:has(#rQ),.gm label:has(#rBad),.gm #fClear{display:none!important}
 .xwrap{padding:12px}.xnav{gap:6px;margin-bottom:10px}.xnav .b.on{background:var(--acc);color:#fff}
 .xpage{display:none}.xpage.on{display:block}
 .xsec{margin-bottom:18px;break-inside:avoid}.xhd{color:#fff;border-radius:8px;padding:10px 14px;display:flex;flex-wrap:wrap;gap:4px 14px;align-items:baseline;margin-bottom:10px}
@@ -1707,7 +1707,7 @@ function renderT4i(GM){
   const chipHidden=names.length-chipNames.length;
   // ---- filtros
   const fsum=[R.bases.map(bname).join(', '),GV?(R.view==='ecm'?'por ECM':'por cadena'):'por local',plabel,R.ecm&&'ECM '+R.ecm,R.reg,cadArr(R.cad).join(' + ')].filter(Boolean).join(' · ');
-  let h=`<div class="card"><div class="row" style="align-items:center">${foldBtn(GM?'t9':'t4')}<span class="small mut" data-foldsum="${GM?'t9':'t4'}" style="${foldOpen(GM?'t9':'t4')?'display:none':''};flex:1;min-width:120px">${esc(fsum)}</span><span style="margin-left:auto"></span><button class="b ${R.exec?'pri':''}" id="rExec">📊 Resumen gerencial</button><button class="b" id="rAdv">⚙ Filtro avanzado${X.nAdv?' ('+X.nAdv+')':''}</button><button class="b" id="rCalc">ƒ Columna calculada</button><button class="b" id="rCsv">Exportar CSV</button><button class="b pri" id="rXls">Exportar Excel</button></div><div data-foldbody="t4" style="${foldStyle('t4')}"><div class="row"><label style="flex:1">Campañas (marca una o varias${chipHidden?' · '+chipHidden+' sin datos en el periodo, ocultas':''})<div class="chips" id="rBases" data-h="${chipHidden}">${chipNames.map(n=>`<label class="${R.bases.includes(n)?'on':''}"><input type="checkbox" value="${esc(n)}" ${R.bases.includes(n)?'checked':''}>${esc(bname(n))}</label>`).join('')}</div></label></div><div class="row">
+  let h=`<div class="card"><div class="row" style="align-items:center">${foldBtn(GM?'t9':'t4')}<span class="small mut" data-foldsum="${GM?'t9':'t4'}" style="${foldOpen(GM?'t9':'t4')?'display:none':''};flex:1;min-width:120px">${esc(fsum)}</span><span style="margin-left:auto"></span><button class="b" id="rAdv">⚙ Filtro avanzado${X.nAdv?' ('+X.nAdv+')':''}</button><button class="b" id="rCalc">ƒ Columna calculada</button><button class="b" id="rCsv">Exportar CSV</button><button class="b pri" id="rXls">Exportar Excel</button></div><div data-foldbody="t4" style="${foldStyle('t4')}"><div class="row"><label style="flex:1">Campañas (marca una o varias${chipHidden?' · '+chipHidden+' sin datos en el periodo, ocultas':''})<div class="chips" id="rBases" data-h="${chipHidden}">${chipNames.map(n=>`<label class="${R.bases.includes(n)?'on':''}"><input type="checkbox" value="${esc(n)}" ${R.bases.includes(n)?'checked':''}>${esc(bname(n))}</label>`).join('')}</div></label></div><div class="row">
     <label>Ver por<div class="seg"><button data-v="cad" class="${GV?'on':''}">Cadena</button><button data-v="loc" class="${R.view==='loc'?'on':''}">Local</button>${hasRut?`<button data-v="ecm" class="${R.view==='ecm'?'on':''}">ECM</button>`:''}</div></label>
     <label>Periodo<select id="rPm">${[['week','Una semana'],['weeks','Varias semanas'],['month','Un mes'],['range','Rango de fechas'],['all','Todo']].map(([v,l])=>`<option value="${v}" ${R.pmode===v?'selected':''}>${l}</option>`).join('')}</select></label>
     ${R.pmode==='week'||R.pmode==='weeks'?`<label>${R.pmode==='weeks'?'Desde':'Semana'}<select id="rWk">${weeks.map(w=>`<option value="${w}" ${R.wk===w?'selected':''}>${wkLabel(w)}</option>`).join('')}</select></label>`:''}
@@ -1845,14 +1845,13 @@ function renderT4i(GM){
     if(rr.length>800){body+=`<tr><td colspan="30" class="mut">Mostrando 800 de ${rr.length} locales. Usa los filtros o exporta CSV (incluye todos).</td></tr>`;rr.slice(800).forEach(r=>localRow(r,false))}
   }
   const XC={R,results,rows,cols,rv,multi,re:()=>rerender()};
-  if(R.exec)h+='</div>'+execView(XC);else
+  if(GM)h+='</div>'+execView(XC);else
   h+=`<div class="scroll"><table id="rtab"><thead>${thead}</thead><tbody>${body}</tbody></table></div></div>`;
   $(BODY).innerHTML=h;
   {const sr=document.querySelector('#rtab tr.sumrow');if(sr){const hh=[...document.querySelectorAll('#rtab thead tr')].reduce((a,t)=>a+t.offsetHeight,0);sr.querySelectorAll('td').forEach(td=>{if(GV)td.style.bottom='0';else td.style.top=hh+'px'})}}
   {let top=0;document.querySelectorAll('#rtab thead tr').forEach(tr=>{tr.querySelectorAll('th').forEach(th=>th.style.top=top+'px');top+=tr.offsetHeight})}
   const re=()=>rerender();
-  if(R.exec)execBind(XC);
-  $('#rExec').onclick=()=>{R.exec=!R.exec;re()};
+  if(GM)execBind(XC);
   $('#rBases').querySelectorAll('input').forEach(i=>i.onchange=()=>{const sel=[...$('#rBases').querySelectorAll('input:checked')].map(x=>x.value);if(!sel.length){i.checked=true;return}R.bases=sel;R.wk=null;R.wk2=null;R.month=null;R.d1=null;R.d2=null;R.cad='';re()});
   $(BODY).querySelectorAll('[data-v]').forEach(b=>b.onclick=()=>{const v=b.dataset.v;if(v!=='loc'){R.cad=[];if(R.dEcm){R.ecm='';R.dEcm=false}}R.view=v;re()});
   $('#rPm').onchange=e=>{R.pmode=e.target.value;re()};
