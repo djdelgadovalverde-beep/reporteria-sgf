@@ -94,6 +94,7 @@ th[data-sort]{cursor:pointer}th[data-sort]:hover{background:#e3eeee}details.lk s
 .kpi .tile{min-width:150px}
 @media(max-width:900px){.grid2{grid-template-columns:1fr}}
 
+.gm #rExec,.gm #rAdv,.gm #rCalc,.gm #rCsv,.gm #rXls,.gm label:has([data-v]),.gm label:has(#rSortK),.gm .seg:has(#rSortA),.gm label:has(#rQ),.gm label:has(#rBad),.gm #fClear{display:none!important}
 .xwrap{padding:12px}.xnav{gap:6px;margin-bottom:10px}.xnav .b.on{background:var(--acc);color:#fff}
 .xpage{display:none}.xpage.on{display:block}
 .xsec{margin-bottom:18px;break-inside:avoid}.xhd{color:#fff;border-radius:8px;padding:10px 14px;display:flex;flex-wrap:wrap;gap:4px 14px;align-items:baseline;margin-bottom:10px}
@@ -108,7 +109,7 @@ th[data-sort]{cursor:pointer}th[data-sort]:hover{background:#e3eeee}details.lk s
 .xdot{display:inline-block;width:9px;height:9px;border-radius:50%;margin:0 4px 0 8px;vertical-align:middle}.xtb .xdot{margin-left:0}
 .xph2{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:10px}.xfoto{display:block;text-decoration:none;color:var(--ink);font-size:11px}.xfoto img{width:100%;height:120px;object-fit:cover;border-radius:6px;background:#eef1f5}.xfoto span{display:block;margin-top:3px}.xfoto small{display:block;color:var(--mut)}.xno{display:flex!important;height:120px;align-items:center;justify-content:center;background:#eef1f5;border-radius:6px}
 @media(max-width:760px){.xbar{grid-template-columns:1fr 60px}.xbar .xt{grid-column:1/-1;grid-row:2}.xbar .xp{grid-row:1;grid-column:2}}
-@media print{body.xprn nav,body.xprn header,body.xprn .no-print,body.xprn .card:not(.xwrap),body.xprn #t4body>.card:not(.xwrap){display:none!important}
+@media print{body.xprn nav,body.xprn header,body.xprn .no-print,body.xprn .card:not(.xwrap),body.xprn #t4body>.card:not(.xwrap),body.xprn #t9body>.card:not(.xwrap){display:none!important}
  body.xprn .xpage{display:block!important;page-break-after:always}body.xprn .xpage:last-child{page-break-after:auto}
  body.xprn *{-webkit-print-color-adjust:exact;print-color-adjust:exact}}
 @media(max-width:760px){
@@ -155,6 +156,7 @@ th[data-sort]{cursor:pointer}th[data-sort]:hover{background:#e3eeee}details.lk s
     <button data-t="t4" disabled>4 · Reporte</button>
     <button data-t="t7" disabled>5 · Publicar y accesos</button>
     <button data-t="t8" disabled>6 · Modificaciones y solicitudes</button>
+    <button data-t="t9" disabled>7 · Reporte gerencial</button>
   </nav>
 </header>
 <main>
@@ -173,6 +175,7 @@ th[data-sort]{cursor:pointer}th[data-sort]:hover{background:#e3eeee}details.lk s
 <section class="tab" id="t3"><div id="t3body"></div></section>
 <section class="tab" id="t6"><div id="t6body"></div></section>
 <section class="tab" id="t4"><div id="t4body"></div></section>
+<section class="tab" id="t9"><div id="t9body" class="gm"></div></section>
 <section class="tab" id="t5"><div id="t5body"></div></section>
 <section class="tab" id="t7"><div id="t7body"></div></section>
 <section class="tab" id="t8"><div id="t8body"></div></section>
@@ -590,7 +593,7 @@ function renderAll(){renderT1();renderT2();renderT3();renderT6();renderT4();rend
 document.querySelectorAll('#nav button').forEach(b=>b.onclick=()=>{
   document.querySelectorAll('#nav button').forEach(x=>x.classList.toggle('on',x===b));
   document.querySelectorAll('.tab').forEach(t=>t.classList.toggle('on',t.id===b.dataset.t));
-  if(b.dataset.t==='t4')renderT4();if(b.dataset.t==='t5')renderT5();if(b.dataset.t==='t3')renderT3();if(b.dataset.t==='t6')renderT6();if(b.dataset.t==='t7')renderT7();
+  if(b.dataset.t==='t4'||b.dataset.t==='t9')renderT4();if(b.dataset.t==='t5')renderT5();if(b.dataset.t==='t3')renderT3();if(b.dataset.t==='t6')renderT6();if(b.dataset.t==='t7')renderT7();
 });
 const KINDL={base:'Base (respuestas)',stock:'Stock fijo / asignación',vista:'Vista de reporte',param:'Parámetros'};
 
@@ -912,7 +915,7 @@ async function _loadFromSupa(){
 function applyRole(){
   const adm=S.role==='admin';
   document.body.classList.toggle('viewer',!adm);
-  document.querySelectorAll('#nav button').forEach(b=>{b.style.display=(adm||b.dataset.t==='t4')?'':'none';if(adm&&b.dataset.t==='t8')b.disabled=false});if(adm){renderT8();loadCalcReqs().then(()=>renderT8()).catch(()=>{})}
+  document.querySelectorAll('#nav button').forEach(b=>{b.style.display=(adm||b.dataset.t==='t4'||b.dataset.t==='t9')?'':'none';if(adm&&b.dataset.t==='t8')b.disabled=false});if(adm){renderT8();loadCalcReqs().then(()=>renderT8()).catch(()=>{})}
   $('#btnSet').style.display=adm?'':'none';
   if(!adm){document.querySelectorAll('#nav button').forEach(x=>x.classList.toggle('on',x.dataset.t==='t4'));document.querySelectorAll('.tab').forEach(t=>t.classList.toggle('on',t.id==='t4'));renderT4()}
   if(!adm)setSave('');
@@ -1265,8 +1268,8 @@ function execBind(C){
 
 
 /* ---------- selección múltiple de cadenas y alcance por campaña ---------- */
-function cadPick(all,done){
-  const R=S.rep;let sel=new Set(cadArr(R.cad));
+function cadPick(all,done,R){
+  R=R||S.rep;let sel=new Set(cadArr(R.cad));
   const draw=q=>{$('#cpL').innerHTML=all.filter(c=>norm(c).includes(norm(q||''))).map(c=>`<label style="display:flex;gap:6px;align-items:center;color:var(--ink)"><input type="checkbox" value="${esc(c)}" ${sel.has(c)?'checked':''}>${esc(c)}</label>`).join('')||'<span class="mut small">sin resultados</span>';
     $('#cpL').querySelectorAll('input').forEach(i=>i.onchange=()=>{i.checked?sel.add(i.value):sel.delete(i.value)})};
   $('#dlgT').textContent='Elegir cadenas';
@@ -1587,10 +1590,13 @@ function calcDialog(ctx){
   dlg.showModal();
 }
 
-function renderT4(){
+function renderT4i(GM){
+  const BODY=GM?'#t9body':'#t4body',rerender=()=>GM?renderT9():renderT4();
+  $(GM?'#t4body':'#t9body').innerHTML='';
+  if(GM){S.rep9=S.rep9||Object.assign({},S.rep,{bases:null,cf:{},adv:null,cad:[],ecm:'',reg:'',q:'',sort:null,view:'cad',wk:null,wk2:null});S.rep9.exec=true}
   const names=onNames();
-  const R=S.rep;const GV=R.view!=='loc',VAP=GV?'cad':'loc',hasRut=S.rut.rows.length>0;if(R.view==='ecm'&&!hasRut)R.view='cad';
-  if(!names.length){$('#t4body').innerHTML='<div class="msg">No hay bases activas. Actívalas en la pestaña 1 o 2.</div>';return}
+  const R=GM?S.rep9:S.rep;const GV=R.view!=='loc',VAP=GV?'cad':'loc',hasRut=S.rut.rows.length>0;if(R.view==='ecm'&&!hasRut)R.view='cad';
+  if(!names.length){$(BODY).innerHTML='<div class="msg">No hay bases activas. Actívalas en la pestaña 1 o 2.</div>';return}
   if(!R.bases||!R.bases.length){const d=R.base&&S.bases[R.base]?R.base:names.find(n=>S.bases[n].recs.length&&S.bases[n].tsMax===Math.max(...names.map(x=>S.bases[x].tsMax||0)))||names[0];R.bases=[d]}
   R.bases=R.bases.filter(n=>S.bases[n]&&isOn(n));if(!R.bases.length)R.bases=[names[0]];
   const Bs=R.bases.map(n=>S.bases[n]);
@@ -1656,7 +1662,7 @@ function renderT4(){
   R.cf=R.cf||{};R.adv=R.adv||{mode:'all',conds:[],exprK:''};
   const rowsAll=rows,nAll=rows.length;
   const X=buildFilterCtx(R,cols,rows,rv,numOf,multi,results);
-  X.R=R;X.rowsAll=rowsAll;X.numOf=numOf;X.numCols=cols.filter(c=>c.num).map(c=>({key:c.key,num:c.num,label:(multi&&c.k>=0?bname(results[c.k].B.name)+' · ':'')+c.label}));X.re=()=>renderT4();S.fctx=X;
+  X.R=R;X.rowsAll=rowsAll;X.numOf=numOf;X.numCols=cols.filter(c=>c.num).map(c=>({key:c.key,num:c.num,label:(multi&&c.k>=0?bname(results[c.k].B.name)+' · ':'')+c.label}));X.re=()=>rerender();S.fctx=X;
   if(X.any)rows=rows.filter(X.pass);
   const FIXF=GV?{_name:R.view==='ecm'?'f_ecm':'f_cad'}:{_cad:'f_cad',_name:'f_name',_code:'f_code',_reg:'f_reg',_ecm:'f_ecm'};
   const fbtn=key=>{const k=FIXF[key]||key;return X.info.has(k)?`<button class="fbtn${R.cf[k]?' on':''}" data-flt="${esc(k)}" title="Filtrar esta columna">▾</button>`:''};
@@ -1700,7 +1706,7 @@ function renderT4(){
   const chipHidden=names.length-chipNames.length;
   // ---- filtros
   const fsum=[R.bases.map(bname).join(', '),GV?(R.view==='ecm'?'por ECM':'por cadena'):'por local',plabel,R.ecm&&'ECM '+R.ecm,R.reg,cadArr(R.cad).join(' + ')].filter(Boolean).join(' · ');
-  let h=`<div class="card"><div class="row" style="align-items:center">${foldBtn('t4')}<span class="small mut" data-foldsum="t4" style="${foldOpen('t4')?'display:none':''};flex:1;min-width:120px">${esc(fsum)}</span><span style="margin-left:auto"></span><button class="b ${R.exec?'pri':''}" id="rExec">📊 Resumen gerencial</button><button class="b" id="rAdv">⚙ Filtro avanzado${X.nAdv?' ('+X.nAdv+')':''}</button><button class="b" id="rCalc">ƒ Columna calculada</button><button class="b" id="rCsv">Exportar CSV</button><button class="b pri" id="rXls">Exportar Excel</button></div><div data-foldbody="t4" style="${foldStyle('t4')}"><div class="row"><label style="flex:1">Campañas (marca una o varias${chipHidden?' · '+chipHidden+' sin datos en el periodo, ocultas':''})<div class="chips" id="rBases" data-h="${chipHidden}">${chipNames.map(n=>`<label class="${R.bases.includes(n)?'on':''}"><input type="checkbox" value="${esc(n)}" ${R.bases.includes(n)?'checked':''}>${esc(bname(n))}</label>`).join('')}</div></label></div><div class="row">
+  let h=`<div class="card"><div class="row" style="align-items:center">${foldBtn(GM?'t9':'t4')}<span class="small mut" data-foldsum="${GM?'t9':'t4'}" style="${foldOpen(GM?'t9':'t4')?'display:none':''};flex:1;min-width:120px">${esc(fsum)}</span><span style="margin-left:auto"></span><button class="b ${R.exec?'pri':''}" id="rExec">📊 Resumen gerencial</button><button class="b" id="rAdv">⚙ Filtro avanzado${X.nAdv?' ('+X.nAdv+')':''}</button><button class="b" id="rCalc">ƒ Columna calculada</button><button class="b" id="rCsv">Exportar CSV</button><button class="b pri" id="rXls">Exportar Excel</button></div><div data-foldbody="t4" style="${foldStyle('t4')}"><div class="row"><label style="flex:1">Campañas (marca una o varias${chipHidden?' · '+chipHidden+' sin datos en el periodo, ocultas':''})<div class="chips" id="rBases" data-h="${chipHidden}">${chipNames.map(n=>`<label class="${R.bases.includes(n)?'on':''}"><input type="checkbox" value="${esc(n)}" ${R.bases.includes(n)?'checked':''}>${esc(bname(n))}</label>`).join('')}</div></label></div><div class="row">
     <label>Ver por<div class="seg"><button data-v="cad" class="${GV?'on':''}">Cadena</button><button data-v="loc" class="${R.view==='loc'?'on':''}">Local</button>${hasRut?`<button data-v="ecm" class="${R.view==='ecm'?'on':''}">ECM</button>`:''}</div></label>
     <label>Periodo<select id="rPm">${[['week','Una semana'],['weeks','Varias semanas'],['month','Un mes'],['range','Rango de fechas'],['all','Todo']].map(([v,l])=>`<option value="${v}" ${R.pmode===v?'selected':''}>${l}</option>`).join('')}</select></label>
     ${R.pmode==='week'||R.pmode==='weeks'?`<label>${R.pmode==='weeks'?'Desde':'Semana'}<select id="rWk">${weeks.map(w=>`<option value="${w}" ${R.wk===w?'selected':''}>${wkLabel(w)}</option>`).join('')}</select></label>`:''}
@@ -1710,7 +1716,7 @@ function renderT4(){
     <label>Universo de locales<select id="rUniv"><option value="auto" ${R.univ==='auto'?'selected':''}>Automático${anyLinks?' (asignados si hay lista)':' (los que respondieron)'}</option><option value="asig" ${R.univ==='asig'?'selected':''}>Solo asignados / participantes</option><option value="resp" ${R.univ==='resp'?'selected':''}>Los que respondieron en el periodo</option>${hasRut?`<option value="rut" ${R.univ==='rut'?'selected':''}>Locales del rutero</option>`:''}</select></label>
     ${hasRut?`<label>ECM<select id="rEcm"><option value="">todos</option>${[...new Set(S.rut.rows.map(x=>x.ecm).filter(Boolean))].sort().map(e=>`<option ${R.ecm===e?'selected':''}>${esc(e)}</option>`).join('')}</select></label>`:''}
     <label>Regional<select id="rReg"><option value="">todas</option>${regs.map(r=>`<option ${R.reg===r?'selected':''}>${r}</option>`).join('')}</select></label>
-    ${R.view==='loc'?`<label>Cadena<button class="b" id="rCad" type="button" style="min-width:140px;text-align:left">${cadArr(R.cad).length?(cadArr(R.cad).length===1?esc(cadArr(R.cad)[0]):cadArr(R.cad).length+' cadenas'):'todas'} ▾</button></label><label>Buscar local<input type="text" id="rQ" value="${esc(R.q)}" style="width:160px"></label><label style="flex-direction:row;align-items:center;gap:5px;color:var(--ink)"><input type="checkbox" id="rBad" ${R.bad?'checked':''}> solo incumplimientos</label>`:''}
+    ${R.view==='loc'||GM?`<label>Cadena<button class="b" id="rCad" type="button" style="min-width:140px;text-align:left">${cadArr(R.cad).length?(cadArr(R.cad).length===1?esc(cadArr(R.cad)[0]):cadArr(R.cad).length+' cadenas'):'todas'} ▾</button></label><label>Buscar local<input type="text" id="rQ" value="${esc(R.q)}" style="width:160px"></label><label style="flex-direction:row;align-items:center;gap:5px;color:var(--ink)"><input type="checkbox" id="rBad" ${R.bad?'checked':''}> solo incumplimientos</label>`:''}
     <label>Ordenar por<select id="rSortK"><option value="">— orden por defecto —</option>${fixedH.map((t,i)=>`<option value="${fixedK[i]}" ${sk&&sk.k===fixedK[i]?'selected':''}>${t}</option>`).join('')}${cols.filter(c=>!c.hidden&&c.kind!=='nodata').map(c=>`<option value="${esc(c.key)}" ${sk&&sk.k===c.key?'selected':''}>${esc((multi&&c.k>=0?bname(results[c.k].B.name)+' · ':'')+String(c.label).slice(0,40))}</option>`).join('')}</select></label><div class="seg" style="align-self:flex-end"><button id="rSortA" class="${sk&&sk.d>0?'on':''}" title="Ascendente">▲ Asc</button><button id="rSortD" class="${sk&&sk.d<0?'on':''}" title="Descendente">▼ Desc</button></div>
     </div></div>
     <div class="small mut" style="margin-bottom:8px">${hiddenN.length?`<span class="pill p-warn">Sin datos en este periodo, ocultas: ${hiddenN.map(esc).join(', ')}</span> `:''}${X.any?rows.length+' de '+nAll:rows.length} locales · ${esc(plabel)} · qué columnas se ven y su orden se define en “Campos y reglas”</div>`;
@@ -1837,39 +1843,39 @@ function renderT4(){
     rr.slice(0,800).forEach(r=>body+=localRow(r,true));
     if(rr.length>800){body+=`<tr><td colspan="30" class="mut">Mostrando 800 de ${rr.length} locales. Usa los filtros o exporta CSV (incluye todos).</td></tr>`;rr.slice(800).forEach(r=>localRow(r,false))}
   }
-  const XC={R,results,rows,cols,rv,multi,re:()=>renderT4()};
+  const XC={R,results,rows,cols,rv,multi,re:()=>rerender()};
   if(R.exec)h+='</div>'+execView(XC);else
   h+=`<div class="scroll"><table id="rtab"><thead>${thead}</thead><tbody>${body}</tbody></table></div></div>`;
-  $('#t4body').innerHTML=h;
+  $(BODY).innerHTML=h;
   {const sr=document.querySelector('#rtab tr.sumrow');if(sr){const hh=[...document.querySelectorAll('#rtab thead tr')].reduce((a,t)=>a+t.offsetHeight,0);sr.querySelectorAll('td').forEach(td=>{if(GV)td.style.bottom='0';else td.style.top=hh+'px'})}}
   {let top=0;document.querySelectorAll('#rtab thead tr').forEach(tr=>{tr.querySelectorAll('th').forEach(th=>th.style.top=top+'px');top+=tr.offsetHeight})}
-  const re=()=>renderT4();
+  const re=()=>rerender();
   if(R.exec)execBind(XC);
   $('#rExec').onclick=()=>{R.exec=!R.exec;re()};
   $('#rBases').querySelectorAll('input').forEach(i=>i.onchange=()=>{const sel=[...$('#rBases').querySelectorAll('input:checked')].map(x=>x.value);if(!sel.length){i.checked=true;return}R.bases=sel;R.wk=null;R.wk2=null;R.month=null;R.d1=null;R.d2=null;R.cad='';re()});
-  $('#t4body').querySelectorAll('[data-v]').forEach(b=>b.onclick=()=>{const v=b.dataset.v;if(v!=='loc'){R.cad=[];if(R.dEcm){R.ecm='';R.dEcm=false}}R.view=v;re()});
+  $(BODY).querySelectorAll('[data-v]').forEach(b=>b.onclick=()=>{const v=b.dataset.v;if(v!=='loc'){R.cad=[];if(R.dEcm){R.ecm='';R.dEcm=false}}R.view=v;re()});
   $('#rPm').onchange=e=>{R.pmode=e.target.value;re()};
   if($('#rWk'))$('#rWk').onchange=e=>{R.wk=+e.target.value;re()};
   if($('#rWk2'))$('#rWk2').onchange=e=>{R.wk2=+e.target.value;re()};
   if($('#rMonth'))$('#rMonth').onchange=e=>{R.month=e.target.value;re()};
   if($('#rD1'))$('#rD1').onchange=e=>{R.d1=e.target.value;re()};
   if($('#rD2'))$('#rD2').onchange=e=>{R.d2=e.target.value;re()};
-  $('#t4body').querySelectorAll('[data-flt]').forEach(b=>b.onclick=e=>{e.stopPropagation();fltDialog(b.dataset.flt)});
+  $(BODY).querySelectorAll('[data-flt]').forEach(b=>b.onclick=e=>{e.stopPropagation();fltDialog(b.dataset.flt)});
   $('#rAdv').onclick=advDialog;
-  $('#t4body').querySelectorAll('[data-fdel]').forEach(b=>b.onclick=()=>{if(b.dataset.fdel==='ADV')R.adv={mode:'all',conds:[],exprK:''};else delete R.cf[b.dataset.fdel];re()});
+  $(BODY).querySelectorAll('[data-fdel]').forEach(b=>b.onclick=()=>{if(b.dataset.fdel==='ADV')R.adv={mode:'all',conds:[],exprK:''};else delete R.cf[b.dataset.fdel];re()});
   if($('#fClear'))$('#fClear').onclick=()=>{R.cf={};R.adv={mode:'all',conds:[],exprK:''};re()};
-  $('#t4body').querySelectorAll('th[data-sort]').forEach(th=>th.onclick=e=>{if(e.target.closest('button'))return;const k=th.dataset.sort;R.sort=!R.sort||R.sort.k!==k?{k,d:1}:R.sort.d>0?{k,d:-1}:null;re()});
+  $(BODY).querySelectorAll('th[data-sort]').forEach(th=>th.onclick=e=>{if(e.target.closest('button'))return;const k=th.dataset.sort;R.sort=!R.sort||R.sort.k!==k?{k,d:1}:R.sort.d>0?{k,d:-1}:null;re()});
   $('#rSortK').onchange=e=>{R.sort=e.target.value?{k:e.target.value,d:R.sort?R.sort.d:1}:null;re()};
   $('#rSortA').onclick=()=>{if(R.sort){R.sort.d=1;re()}else alert('Primero elige la columna en “Ordenar por”')};
   $('#rSortD').onclick=()=>{if(R.sort){R.sort.d=-1;re()}else alert('Primero elige la columna en “Ordenar por”')};
   $('#rUniv').onchange=e=>{R.univ=e.target.value;re()};
   if($('#rEcm'))$('#rEcm').onchange=e=>{R.ecm=e.target.value;R.dEcm=false;re()};
   $('#rReg').onchange=e=>{R.reg=e.target.value;re()};
-  if($('#rCad'))$('#rCad').onclick=()=>cadPick(cads,re);
+  if($('#rCad'))$('#rCad').onclick=()=>cadPick(cads,re,R);
   if($('#rQ'))$('#rQ').onchange=e=>{R.q=e.target.value;re()};
   if($('#rBad'))$('#rBad').onchange=e=>{R.bad=e.target.checked;re()};
-  if(canEdit())$('#t4body').querySelectorAll('[data-ed]').forEach(td=>td.onclick=e=>{if(e.target.closest('a'))return;manualDialog(+td.dataset.ed)});
-  $('#t4body').querySelectorAll('[data-cad]').forEach(b=>b.onclick=()=>{if(R.view==='ecm'){R.ecm=b.dataset.cad==='(sin ECM)'?'':b.dataset.cad;R.dEcm=true}else R.cad=[b.dataset.cad];R.view='loc';re()});
+  if(canEdit())$(BODY).querySelectorAll('[data-ed]').forEach(td=>td.onclick=e=>{if(e.target.closest('a'))return;manualDialog(+td.dataset.ed)});
+  $(BODY).querySelectorAll('[data-cad]').forEach(b=>b.onclick=()=>{if(R.view==='ecm'){R.ecm=b.dataset.cad==='(sin ECM)'?'':b.dataset.cad;R.dEcm=true}else R.cad=[b.dataset.cad];R.view='loc';re()});
   $('#rCsv').onclick=()=>{
     const csv=[csvH,...csvB].map(r=>r.map(c=>'"'+String(c).replace(/"/g,'""')+'"').join(',')).join('\n');
     const a=document.createElement('a');a.href=URL.createObjectURL(new Blob(['﻿'+csv],{type:'text/csv'}));a.download='reporte_'+R.bases.join('+').replace(/\W+/g,'_').slice(0,60)+'.csv';a.click()};
@@ -1881,6 +1887,8 @@ function renderT4(){
     tv:()=>calcVec(evalGroup(rows))});
 }
 
+function renderT4(){const a=document.querySelector('.tab.on');renderT4i(!!(a&&a.id==='t9'))}
+function renderT9(){renderT4i(true)}
 const AGGL={last:'última',first:'primera',sum:'suma',max:'máx',min:'mín',avg:'prom',count:'nº',any:'alguna vez',all:'siempre'};
 
 /* ---------- 5 · modelo / supabase ---------- */
