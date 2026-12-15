@@ -1701,7 +1701,7 @@ function renderT4(){
   {let top=0;document.querySelectorAll('#rtab thead tr').forEach(tr=>{tr.querySelectorAll('th').forEach(th=>th.style.top=top+'px');top+=tr.offsetHeight})}
   const re=()=>renderT4();
   $('#rBases').querySelectorAll('input').forEach(i=>i.onchange=()=>{const sel=[...$('#rBases').querySelectorAll('input:checked')].map(x=>x.value);if(!sel.length){i.checked=true;return}R.bases=sel;R.wk=null;R.wk2=null;R.month=null;R.d1=null;R.d2=null;R.cad='';re()});
-  $('#t4body').querySelectorAll('[data-v]').forEach(b=>b.onclick=()=>{R.view=b.dataset.v;re()});
+  $('#t4body').querySelectorAll('[data-v]').forEach(b=>b.onclick=()=>{const v=b.dataset.v;if(v!=='loc'){R.cad='';if(R.dEcm){R.ecm='';R.dEcm=false}}R.view=v;re()});
   $('#rPm').onchange=e=>{R.pmode=e.target.value;re()};
   if($('#rWk'))$('#rWk').onchange=e=>{R.wk=+e.target.value;re()};
   if($('#rWk2'))$('#rWk2').onchange=e=>{R.wk2=+e.target.value;re()};
@@ -1717,13 +1717,13 @@ function renderT4(){
   $('#rSortA').onclick=()=>{if(R.sort){R.sort.d=1;re()}else alert('Primero elige la columna en “Ordenar por”')};
   $('#rSortD').onclick=()=>{if(R.sort){R.sort.d=-1;re()}else alert('Primero elige la columna en “Ordenar por”')};
   $('#rUniv').onchange=e=>{R.univ=e.target.value;re()};
-  if($('#rEcm'))$('#rEcm').onchange=e=>{R.ecm=e.target.value;re()};
+  if($('#rEcm'))$('#rEcm').onchange=e=>{R.ecm=e.target.value;R.dEcm=false;re()};
   $('#rReg').onchange=e=>{R.reg=e.target.value;re()};
   if($('#rCad'))$('#rCad').onchange=e=>{R.cad=e.target.value;re()};
   if($('#rQ'))$('#rQ').onchange=e=>{R.q=e.target.value;re()};
   if($('#rBad'))$('#rBad').onchange=e=>{R.bad=e.target.checked;re()};
   if(canEdit())$('#t4body').querySelectorAll('[data-ed]').forEach(td=>td.onclick=e=>{if(e.target.closest('a'))return;manualDialog(+td.dataset.ed)});
-  $('#t4body').querySelectorAll('[data-cad]').forEach(b=>b.onclick=()=>{if(R.view==='ecm')R.ecm=b.dataset.cad==='(sin ECM)'?'':b.dataset.cad;else R.cad=b.dataset.cad;R.view='loc';re()});
+  $('#t4body').querySelectorAll('[data-cad]').forEach(b=>b.onclick=()=>{if(R.view==='ecm'){R.ecm=b.dataset.cad==='(sin ECM)'?'':b.dataset.cad;R.dEcm=true}else R.cad=b.dataset.cad;R.view='loc';re()});
   $('#rCsv').onclick=()=>{
     const csv=[csvH,...csvB].map(r=>r.map(c=>'"'+String(c).replace(/"/g,'""')+'"').join(',')).join('\n');
     const a=document.createElement('a');a.href=URL.createObjectURL(new Blob(['﻿'+csv],{type:'text/csv'}));a.download='reporte_'+R.bases.join('+').replace(/\W+/g,'_').slice(0,60)+'.csv';a.click()};
