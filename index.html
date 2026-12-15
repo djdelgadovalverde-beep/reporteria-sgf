@@ -95,6 +95,8 @@ th[data-sort]{cursor:pointer}th[data-sort]:hover{background:#e3eeee}details.lk s
 @media(max-width:900px){.grid2{grid-template-columns:1fr}}
 
 .gm #rAdv,.gm #rCalc,.gm #rCsv,.gm #rXls,.gm label:has([data-v]),.gm label:has(#rSortK),.gm .seg:has(#rSortA),.gm label:has(#rBad),.gm #fClear{display:none!important}
+.ms{min-width:140px;max-width:240px;text-align:left;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.ms.on{background:var(--acc2);border-color:var(--acc);color:var(--acc)}
+.mpl{max-height:46vh;overflow:auto;display:grid;grid-template-columns:repeat(auto-fill,minmax(210px,1fr));gap:4px}.mpi{display:flex;align-items:center;gap:7px;padding:6px 8px;border:1px solid var(--line,#dde2e8);border-radius:8px;cursor:pointer;color:var(--ink)}.mpi.on{background:var(--acc2);border-color:var(--acc)}.mpi span{flex:1}.mpi small{color:var(--mut)}.mpc{cursor:pointer}
 .xwrap{padding:12px}.xnav{gap:6px;margin-bottom:10px}.xnav .b.on{background:var(--acc);color:#fff}
 .xpage{display:none}.xpage.on{display:block}
 .xsec{margin-bottom:18px;break-inside:avoid}.xhd{color:#fff;border-radius:8px;padding:10px 14px;display:flex;flex-wrap:wrap;gap:4px 14px;align-items:baseline;margin-bottom:10px}
@@ -557,7 +559,7 @@ function compute(B,opt){
     const recsAll=B.byPid.get(pid)||[];
     const cad=m.cad,reg=m.reg;
     if(scC||scP){if(!((scC&&scC.has(norm(cad)))||(scP&&scP.has(pid))))continue}
-    const oc=cadArr(opt.cad);if(opt.reg&&reg!==opt.reg)continue;if(oc.length&&!oc.includes(cad))continue;if(opt.ecm&&(m.ecm||'')!==opt.ecm)continue;
+    const oc=cadArr(opt.cad);const orr=cadArr(opt.reg),oe=cadArr(opt.ecm);if(orr.length&&!orr.includes(reg))continue;if(oc.length&&!oc.includes(cad))continue;if(oe.length&&!oe.includes(m.ecm||''))continue;
     const inWk=windowRecs(recsAll,'rep',opt.win);
     const asg=asgMap.get(pid)||null;
     const cells=fields.map(({f,c})=>{
@@ -1360,6 +1362,30 @@ function grpDialog(gi){
       (out||[]).forEach(x=>{S.manual.set(x.id,x);if(!S.manAt||x.updated_at>S.manAt)S.manAt=x.updated_at});dlg.close();renderT4();renderT8()}
     catch(e){$('#gdOk').disabled=false;$('#gdE').textContent='No se pudo guardar: '+sbMsg(e)}};
   dlg.showModal()}
+
+/* ---------- selección múltiple (cadena, ECM, regional) ---------- */
+function msBtn(id,cur,lab){const a=cadArr(cur),f=lab||(x=>x);
+  const t=!a.length?'todos':a.length===1?esc(f(a[0])):a.length<=2?a.map(x=>esc(f(x))).join(' + '):a.length+' seleccionados';
+  return`<button class="b ms${a.length?' on':''}" id="${id}" type="button">${t} ▾</button>`}
+function multiPick(title,items,cur,done){
+  const sel=new Set(cadArr(cur));let q='';
+  const idx=new Map(items.map((it,i)=>[i,it]));
+  const vis=()=>[...idx].filter(([i,it])=>!q||norm(it.label).includes(norm(q)));
+  const draw=()=>{
+    $('#mpL').innerHTML=vis().map(([i,it])=>`<label class="mpi${sel.has(it.v)?' on':''}"><input type="checkbox" data-i="${i}" ${sel.has(it.v)?'checked':''}><span>${esc(it.label)}</span><small>${it.n==null?'':fmt(it.n)}</small></label>`).join('')||'<span class="mut small">Sin resultados</span>';
+    $('#mpL').querySelectorAll('input').forEach(c=>c.onchange=()=>{const it=idx.get(+c.dataset.i);c.checked?sel.add(it.v):sel.delete(it.v);draw()});
+    $('#mpS').innerHTML=sel.size?[...sel].map(v=>{const it=items.find(x=>x.v===v);return`<span class="pill p-warn mpc" data-x="${esc(v)}">${esc(it?it.label:v)} ✕</span>`}).join(' '):'<span class="mut small">Nada marcado: se muestran todos</span>';
+    $('#mpS').querySelectorAll('[data-x]').forEach(c=>c.onclick=()=>{sel.delete(c.dataset.x);draw()});
+    $('#mpOk').textContent='Aplicar'+(sel.size?' ('+sel.size+')':'')};
+  $('#dlgT').textContent='Elegir · '+title;
+  $('#dlgB').innerHTML=`<div class="row"><label style="flex:1">Buscar<input type="text" id="mpQ" style="width:100%" placeholder="escribe para filtrar" autocomplete="off"></label></div>
+   <div class="row" style="margin:6px 0"><button class="lnk" id="mpAll">Marcar los visibles</button><button class="lnk" id="mpDel">Quitar los visibles</button><button class="lnk" id="mpNone">Limpiar todo</button><span class="small mut" style="margin-left:auto">${items.length} opciones</span></div>
+   <div id="mpS" style="margin-bottom:6px"></div><div id="mpL" class="mpl"></div>`;
+  $('#dlgF').innerHTML='<button class="b" onclick="dlg.close()">Cancelar</button><button class="b pri" id="mpOk">Aplicar</button>';
+  draw();$('#mpQ').oninput=e=>{q=e.target.value;draw()};
+  $('#mpAll').onclick=()=>{vis().forEach(([i,it])=>sel.add(it.v));draw()};$('#mpDel').onclick=()=>{vis().forEach(([i,it])=>sel.delete(it.v));draw()};$('#mpNone').onclick=()=>{sel.clear();draw()};
+  $('#mpOk').onclick=()=>{dlg.close();done(items.filter(it=>sel.has(it.v)).map(it=>it.v))};
+  dlg.showModal();setTimeout(()=>$('#mpQ').focus(),50)}
 /* ---------- 7 · publicar y accesos (solo admin) ---------- */
 const chunkRows=(rows)=>{const out=[];let cur=[],sz=0;for(const r of rows){let x=r.length;while(x>0&&(r[x-1]===null||r[x-1]===''||r[x-1]===undefined))x--;const rr=r.slice(0,x);const l=JSON.stringify(rr).length;if(cur.length&&(sz+l>900000||cur.length>=1500)){out.push(cur);cur=[];sz=0}cur.push(rr);sz+=l}if(cur.length)out.push(cur);return out.length?out:[[]]};
 async function upsertCfg(key,value){await sb('rpt_config?on_conflict=key',{method:'POST',headers:{Prefer:'resolution=merge-duplicates,return=minimal'},body:JSON.stringify({key,value,updated_at:new Date().toISOString()})})}
@@ -1749,7 +1775,11 @@ function renderT4i(GM){
   const chipNames=names.filter(n=>R.bases.includes(n)?!results.every(x=>x.B.name!==n)||hasData(n):hasData(n));
   const chipHidden=names.length-chipNames.length;
   // ---- filtros
-  const fsum=[R.bases.map(bname).join(', '),GV?(R.view==='ecm'?'por ECM':'por cadena'):'por local',plabel,R.ecm&&'ECM '+R.ecm,R.reg,cadArr(R.cad).join(' + ')].filter(Boolean).join(' · ');
+  const fsum=[R.bases.map(bname).join(', '),GV?(R.view==='ecm'?'por ECM':'por cadena'):'por local',plabel,cadArr(R.ecm).length&&'ECM '+cadArr(R.ecm).map(e=>e||'(sin ECM)').join(' + '),cadArr(R.reg).join(' + '),cadArr(R.cad).join(' + ')].filter(Boolean).join(' · ');
+  const ecmCnt=new Map();S.rut.rows.forEach(x=>{const e=x.ecm||'';ecmCnt.set(e,(ecmCnt.get(e)||0)+1)});
+  const ecmItems=[...ecmCnt.keys()].sort((a,b)=>(a||'~').localeCompare(b||'~')).map(e=>({v:e,label:e||'(sin ECM)',n:ecmCnt.get(e)}));
+  const regCnt=new Map();S.master.forEach(m=>{if(m.reg)regCnt.set(String(m.reg),(regCnt.get(String(m.reg))||0)+1)});
+  const regItems=regs.map(r=>({v:r,label:r,n:regCnt.get(r)||0}));
   let h=`<div class="card"><div class="row" style="align-items:center">${foldBtn(GM?'t9':'t4')}<span class="small mut" data-foldsum="${GM?'t9':'t4'}" style="${foldOpen(GM?'t9':'t4')?'display:none':''};flex:1;min-width:120px">${esc(fsum)}</span><span style="margin-left:auto"></span><button class="b" id="rAdv">⚙ Filtro avanzado${X.nAdv?' ('+X.nAdv+')':''}</button><button class="b" id="rCalc">ƒ Columna calculada</button><button class="b" id="rCsv">Exportar CSV</button><button class="b pri" id="rXls">Exportar Excel</button></div><div data-foldbody="t4" style="${foldStyle('t4')}"><div class="row"><label style="flex:1">Campañas (marca una o varias${chipHidden?' · '+chipHidden+' sin datos en el periodo, ocultas':''})<div class="chips" id="rBases" data-h="${chipHidden}">${chipNames.map(n=>`<label class="${R.bases.includes(n)?'on':''}"><input type="checkbox" value="${esc(n)}" ${R.bases.includes(n)?'checked':''}>${esc(bname(n))}</label>`).join('')}</div></label></div><div class="row">
     <label>Ver por<div class="seg"><button data-v="cad" class="${GV?'on':''}">Cadena</button><button data-v="loc" class="${R.view==='loc'?'on':''}">Local</button>${hasRut?`<button data-v="ecm" class="${R.view==='ecm'?'on':''}">ECM</button>`:''}</div></label>
     <label>Periodo<select id="rPm">${[['week','Una semana'],['weeks','Varias semanas'],['month','Un mes'],['range','Rango de fechas'],['all','Todo']].map(([v,l])=>`<option value="${v}" ${R.pmode===v?'selected':''}>${l}</option>`).join('')}</select></label>
@@ -1758,9 +1788,9 @@ function renderT4i(GM){
     ${R.pmode==='month'?`<label>Mes<select id="rMonth">${months.map(m=>`<option ${R.month===m?'selected':''}>${m}</option>`).join('')}</select></label>`:''}
     ${R.pmode==='range'?`<label>Desde<input type="date" id="rD1" value="${R.d1}"></label><label>Hasta<input type="date" id="rD2" value="${R.d2}"></label>`:''}
     <label>Universo de locales<select id="rUniv"><option value="auto" ${R.univ==='auto'?'selected':''}>Automático${anyLinks?' (asignados si hay lista)':' (los que respondieron)'}</option><option value="asig" ${R.univ==='asig'?'selected':''}>Solo asignados / participantes</option><option value="resp" ${R.univ==='resp'?'selected':''}>Los que respondieron en el periodo</option>${hasRut?`<option value="rut" ${R.univ==='rut'?'selected':''}>Locales del rutero</option>`:''}</select></label>
-    ${hasRut?`<label>ECM<select id="rEcm"><option value="">todos</option>${[...new Set(S.rut.rows.map(x=>x.ecm).filter(Boolean))].sort().map(e=>`<option ${R.ecm===e?'selected':''}>${esc(e)}</option>`).join('')}</select></label>`:''}
-    <label>Regional<select id="rReg"><option value="">todas</option>${regs.map(r=>`<option ${R.reg===r?'selected':''}>${r}</option>`).join('')}</select></label>
-    ${R.view==='loc'||GM?`<label>Cadena<button class="b" id="rCad" type="button" style="min-width:140px;text-align:left">${cadArr(R.cad).length?(cadArr(R.cad).length===1?esc(cadArr(R.cad)[0]):cadArr(R.cad).length+' cadenas'):'todas'} ▾</button></label><label>Buscar local<input type="text" id="rQ" value="${esc(R.q)}" style="width:160px"></label><label style="flex-direction:row;align-items:center;gap:5px;color:var(--ink)"><input type="checkbox" id="rBad" ${R.bad?'checked':''}> solo incumplimientos</label>`:''}
+    ${hasRut?`<label>ECM${msBtn('rEcm',R.ecm,e=>e||'(sin ECM)')}</label>`:''}
+    <label>Regional${msBtn('rReg',R.reg)}</label>
+    ${R.view==='loc'||GM?`<label>Cadena${msBtn('rCad',R.cad)}</label><label>Buscar local<input type="text" id="rQ" value="${esc(R.q)}" style="width:160px"></label><label style="flex-direction:row;align-items:center;gap:5px;color:var(--ink)"><input type="checkbox" id="rBad" ${R.bad?'checked':''}> solo incumplimientos</label>`:''}
     <label>Ordenar por<select id="rSortK"><option value="">— orden por defecto —</option>${fixedH.map((t,i)=>`<option value="${fixedK[i]}" ${sk&&sk.k===fixedK[i]?'selected':''}>${t}</option>`).join('')}${cols.filter(c=>!c.hidden&&c.kind!=='nodata').map(c=>`<option value="${esc(c.key)}" ${sk&&sk.k===c.key?'selected':''}>${esc((multi&&c.k>=0?bname(results[c.k].B.name)+' · ':'')+String(c.label).slice(0,40))}</option>`).join('')}</select></label><div class="seg" style="align-self:flex-end"><button id="rSortA" class="${sk&&sk.d>0?'on':''}" title="Ascendente">▲ Asc</button><button id="rSortD" class="${sk&&sk.d<0?'on':''}" title="Descendente">▼ Desc</button></div>
     </div></div>
     <div class="small mut" style="margin-bottom:8px">${hiddenN.length?`<span class="pill p-warn">Sin datos en este periodo, ocultas: ${hiddenN.map(esc).join(', ')}</span> `:''}${X.any?rows.length+' de '+nAll:rows.length} locales · ${esc(plabel)} · qué columnas se ven y su orden se define en “Campos y reglas”</div>`;
@@ -1896,7 +1926,7 @@ function renderT4i(GM){
   const re=()=>rerender();
   if(GM)execBind(XC);
   $('#rBases').querySelectorAll('input').forEach(i=>i.onchange=()=>{const sel=[...$('#rBases').querySelectorAll('input:checked')].map(x=>x.value);if(!sel.length){i.checked=true;return}R.bases=sel;R.wk=null;R.wk2=null;R.month=null;R.d1=null;R.d2=null;R.cad='';re()});
-  $(BODY).querySelectorAll('[data-v]').forEach(b=>b.onclick=()=>{const v=b.dataset.v;if(v!=='loc'){R.cad=[];if(R.dEcm){R.ecm='';R.dEcm=false}}R.view=v;re()});
+  $(BODY).querySelectorAll('[data-v]').forEach(b=>b.onclick=()=>{const v=b.dataset.v;if(v!=='loc'){R.cad=[];if(R.dEcm){R.ecm=[];R.dEcm=false}}R.view=v;re()});
   $('#rPm').onchange=e=>{R.pmode=e.target.value;re()};
   if($('#rWk'))$('#rWk').onchange=e=>{R.wk=+e.target.value;re()};
   if($('#rWk2'))$('#rWk2').onchange=e=>{R.wk2=+e.target.value;re()};
@@ -1912,13 +1942,13 @@ function renderT4i(GM){
   $('#rSortA').onclick=()=>{if(R.sort){R.sort.d=1;re()}else alert('Primero elige la columna en “Ordenar por”')};
   $('#rSortD').onclick=()=>{if(R.sort){R.sort.d=-1;re()}else alert('Primero elige la columna en “Ordenar por”')};
   $('#rUniv').onchange=e=>{R.univ=e.target.value;re()};
-  if($('#rEcm'))$('#rEcm').onchange=e=>{R.ecm=e.target.value;R.dEcm=false;re()};
-  $('#rReg').onchange=e=>{R.reg=e.target.value;re()};
-  if($('#rCad'))$('#rCad').onclick=()=>cadPick(cads,re,R);
+  if($('#rEcm'))$('#rEcm').onclick=()=>multiPick('ECM',ecmItems,R.ecm,v=>{R.ecm=v;R.dEcm=false;re()});
+  $('#rReg').onclick=()=>multiPick('Regional',regItems,R.reg,v=>{R.reg=v;re()});
+  if($('#rCad'))$('#rCad').onclick=()=>multiPick('Cadena',cads.map(c=>({v:c,label:c,n:cadCnt.get(c)||0})),R.cad,v=>{R.cad=v;re()});
   if($('#rQ'))$('#rQ').onchange=e=>{R.q=e.target.value;re()};
   if($('#rBad'))$('#rBad').onchange=e=>{R.bad=e.target.checked;re()};
   if(canEdit())$(BODY).querySelectorAll('[data-ed]').forEach(td=>td.onclick=e=>{if(e.target.closest('a'))return;manualDialog(+td.dataset.ed)});
-  $(BODY).querySelectorAll('[data-cad]').forEach(b=>b.onclick=()=>{if(R.view==='ecm'){R.ecm=b.dataset.cad==='(sin ECM)'?'':b.dataset.cad;R.dEcm=true}else R.cad=[b.dataset.cad];R.view='loc';re()});
+  $(BODY).querySelectorAll('[data-cad]').forEach(b=>b.onclick=()=>{if(R.view==='ecm'){R.ecm=[b.dataset.cad==='(sin ECM)'?'':b.dataset.cad];R.dEcm=true}else R.cad=[b.dataset.cad];R.view='loc';re()});
   $('#rCsv').onclick=()=>{
     const csv=[csvH,...csvB].map(r=>r.map(c=>'"'+String(c).replace(/"/g,'""')+'"').join(',')).join('\n');
     const a=document.createElement('a');a.href=URL.createObjectURL(new Blob(['﻿'+csv],{type:'text/csv'}));a.download='reporte_'+R.bases.join('+').replace(/\W+/g,'_').slice(0,60)+'.csv';a.click()};
