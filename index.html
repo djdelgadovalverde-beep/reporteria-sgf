@@ -93,6 +93,24 @@ th[data-sort]{cursor:pointer}th[data-sort]:hover{background:#e3eeee}details.lk s
 .kpi{display:flex;gap:10px;flex-wrap:wrap;margin-bottom:12px}
 .kpi .tile{min-width:150px}
 @media(max-width:900px){.grid2{grid-template-columns:1fr}}
+
+.xwrap{padding:12px}.xnav{gap:6px;margin-bottom:10px}.xnav .b.on{background:var(--acc);color:#fff}
+.xpage{display:none}.xpage.on{display:block}
+.xsec{margin-bottom:18px;break-inside:avoid}.xhd{color:#fff;border-radius:8px;padding:10px 14px;display:flex;flex-wrap:wrap;gap:4px 14px;align-items:baseline;margin-bottom:10px}
+.xhd b{font-size:17px}.xhd span{font-weight:600}.xhd small{opacity:.85;flex-basis:100%}
+.xst{font-weight:700;font-size:12px;letter-spacing:.06em;text-transform:uppercase;margin:12px 0 6px}
+.xbar{display:grid;grid-template-columns:minmax(120px,1fr) 2fr 60px;gap:8px;align-items:center;margin:5px 0;font-size:13px}
+.xbar .xl{display:flex;justify-content:space-between;gap:8px}.xt{height:12px;background:#e8ecf1;border-radius:6px;overflow:hidden}.xt i{display:block;height:100%}.xp{text-align:right;font-weight:700}
+.xbig{display:flex;align-items:center;gap:14px;border:2px solid;border-radius:10px;padding:10px 14px;margin:10px 0}.xbig b{font-size:30px}.xbig span{font-size:13px}
+.xtiles{display:flex;flex-wrap:wrap;gap:8px;margin-top:8px}.xtile{flex:1 1 110px;background:#f4f6f9;border-radius:8px;padding:8px 10px;text-align:center}.xtile b{display:block;font-size:20px}.xtile span{font-size:11px;color:var(--mut)}
+.xreg{display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:12px}.xpan{border:1px solid var(--line,#dde2e8);border-radius:10px;padding:10px}.xph{font-weight:700;border-bottom:2px solid;padding-bottom:4px;margin-bottom:6px}.xph small{font-weight:400;color:var(--mut)}
+.xtb{border-collapse:collapse;width:100%;font-size:12.5px}.xtb th,.xtb td{border-bottom:1px solid #e3e7ec;padding:5px 8px;text-align:left}.xtb th.num,.xtb td.num{text-align:right}.xtb .xtot td{font-weight:700;background:#f4f6f9}
+.xdot{display:inline-block;width:9px;height:9px;border-radius:50%;margin:0 4px 0 8px;vertical-align:middle}.xtb .xdot{margin-left:0}
+.xph2{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:10px}.xfoto{display:block;text-decoration:none;color:var(--ink);font-size:11px}.xfoto img{width:100%;height:120px;object-fit:cover;border-radius:6px;background:#eef1f5}.xfoto span{display:block;margin-top:3px}.xfoto small{display:block;color:var(--mut)}.xno{display:flex!important;height:120px;align-items:center;justify-content:center;background:#eef1f5;border-radius:6px}
+@media(max-width:760px){.xbar{grid-template-columns:1fr 60px}.xbar .xt{grid-column:1/-1;grid-row:2}.xbar .xp{grid-row:1;grid-column:2}}
+@media print{body.xprn nav,body.xprn header,body.xprn .no-print,body.xprn .card:not(.xwrap),body.xprn #t4body>.card:not(.xwrap){display:none!important}
+ body.xprn .xpage{display:block!important;page-break-after:always}body.xprn .xpage:last-child{page-break-after:auto}
+ body.xprn *{-webkit-print-color-adjust:exact;print-color-adjust:exact}}
 @media(max-width:760px){
  html,body{max-width:100%;overflow-x:hidden}
  header{flex-wrap:wrap;padding:8px 10px;gap:6px 10px;position:static}
@@ -1176,6 +1194,69 @@ function advDialog(){
     R.adv={mode:adv.mode,conds,exprK};dlg.close();X.re()};
   dlg.showModal()}
 
+/* ---------- resumen gerencial por campaña ---------- */
+const XPAL=['#1f4e79','#0f766e','#7a3e9d','#b45309','#9f1239','#2f6f3e'];
+function execCfg(bn){S.cfg.exec=S.cfg.exec||{};return S.cfg.exec[bn]||{}}
+function execView(C){
+  const {R,results,rows,cols,rv,multi}=C;
+  const P=[['res','Resultado'],['cad','Por cadena'],['evi','Evidencias']];
+  R.xp=R.xp||'res';
+  const bar=(lbl,a,b,col)=>{const p=b?100*a/b:0;return`<div class="xbar"><div class="xl"><span>${esc(lbl)}</span><b>${fmt(a)}/${fmt(b)}</b></div><div class="xt"><i style="width:${Math.min(100,p)}%;background:${col}"></i></div><div class="xp">${fmt(p)}%</div></div>`};
+  const tile=(l,v)=>`<div class="xtile"><b>${v}</b><span>${esc(l)}</span></div>`;
+  const pg={res:'',cad:'',evi:''};
+  results.forEach((x,k)=>{
+    const bn=x.B.name,col=XPAL[k%XPAL.length],cf=execCfg(bn);
+    if(x.empty){pg.res+=`<div class="xsec"><div class="xhd" style="background:${col}">${esc(bname(bn))}</div><p class="mut">Sin encuestas en el periodo.</p></div>`;return}
+    const rs=rows.filter(r=>r.per[k]);
+    const fc=cols.filter(c=>c.k===k&&!c.hidden&&(c.kind==='field'||c.kind==='asg'));
+    const sino=fc.filter(c=>c.kind==='field'&&c.c.type==='sino'),nums=fc.filter(c=>c.kind==='asg'||(c.kind==='field'&&c.c.type==='numero'));
+    const pickB=cf.bars&&cf.bars.length?sino.filter(c=>cf.bars.includes(c.key)):sino,pickT=cf.tiles&&cf.tiles.length?nums.filter(c=>cf.tiles.includes(c.key)):nums;
+    const sum=(rr,c)=>rr.reduce((a,r)=>{const v=rv(r,c).num;return a+(v==null?0:v)},0);
+    const si=(rr,c)=>rr.filter(r=>rv(r,c).raw===1).length;
+    const block=rr=>{
+      let t='';
+      pickB.forEach(c=>t+=bar(c.label,si(rr,c),rr.length,col));
+      const tot=pickB.reduce((a,c)=>a+si(rr,c),0),den=pickB.length*rr.length,pc=den?100*tot/den:0;
+      const big=pickB.length?`<div class="xbig" style="border-color:${col}"><b style="color:${col}">${fmt(pc)}%</b><span>Cumplimiento de implementación<br><small>${fmt(tot)} de ${fmt(den)} verificaciones</small></span></div>`:'';
+      const tl=pickT.length?`<div class="xtiles">${pickT.map(c=>tile(c.label,fmt(sum(rr,c)))).join('')}${tile('PDV con encuesta',fmt(rr.filter(r=>r.per[k].nrec>0).length)+'/'+fmt(rr.length))}</div>`:`<div class="xtiles">${tile('PDV con encuesta',fmt(rr.filter(r=>r.per[k].nrec>0).length)+'/'+fmt(rr.length))}</div>`;
+      return t+big+tl};
+    const regs=[...new Set(rs.map(r=>r.reg||'Sin regional'))].sort();
+    pg.res+=`<div class="xsec"><div class="xhd" style="background:${col}"><b>${esc(bname(bn))}</b><span>${fmt(rs.length)} PDV aplicables</span><small>Seguimiento nacional de implementación</small></div>
+      <div class="xst" style="color:${col}">Resultado nacional · implementación</div>${block(rs)}
+      ${regs.length>1?`<div class="xst" style="color:${col}">Resultado por regional</div><div class="xreg">${regs.map(g=>{const rr=rs.filter(r=>(r.reg||'Sin regional')===g);return`<div class="xpan"><div class="xph" style="border-color:${col}">${esc(g)} <small>${fmt(rr.length)} PDV</small></div>${block(rr)}</div>`}).join('')}</div>`:''}</div>`;
+    // por cadena
+    const cads=[...new Set(rs.map(r=>r.cad||'(sin cadena)'))].sort();
+    const hc=pickB.concat(pickT);
+    pg.cad+=`<div class="xsec"><div class="xhd" style="background:${col}"><b>${esc(bname(bn))}</b><span>Resultado por cadena</span></div><div class="scroll"><table class="xtb"><thead><tr><th>Cadena</th><th class="num">PDV</th><th class="num">Con encuesta</th>${hc.map(c=>`<th class="num">${esc(String(c.label).slice(0,28))}</th>`).join('')}</tr></thead><tbody>${
+      cads.concat(['TOTAL']).map(g=>{const rr=g==='TOTAL'?rs:rs.filter(r=>(r.cad||'(sin cadena)')===g);
+        return`<tr class="${g==='TOTAL'?'xtot':''}"><td>${esc(g)}</td><td class="num">${fmt(rr.length)}</td><td class="num">${fmt(rr.filter(r=>r.per[k].nrec>0).length)}</td>${hc.map(c=>{if(pickB.includes(c)){const a=si(rr,c),p=rr.length?100*a/rr.length:0;return`<td class="num"><span class="xdot" style="background:${p>=80?'#2f9e5b':p>=50?'#e0a800':p>=20?'#e8741f':'#d13b3b'}"></span>${fmt(a)} · ${fmt(p)}%</td>`}return`<td class="num">${fmt(sum(rr,c))}</td>`}).join('')}</tr>`}).join('')}</tbody></table></div>
+      <div class="small mut" style="margin-top:6px"><span class="xdot" style="background:#2f9e5b"></span>≥80% <span class="xdot" style="background:#e0a800"></span>50–79% <span class="xdot" style="background:#e8741f"></span>20–49% <span class="xdot" style="background:#d13b3b"></span>&lt;20%</div></div>`;
+    // evidencias
+    const ph=[];rs.forEach(r=>{const p=r.per[k];const seen=new Set();p.cells.forEach(c=>{if(c.info)c.info.photos.forEach(q=>{if(!seen.has(q.url)&&ph.length<60){seen.add(q.url);ph.push({r,q})}})})});
+    pg.evi+=`<div class="xsec"><div class="xhd" style="background:${col}"><b>${esc(bname(bn))}</b><span>Evidencias fotográficas</span></div>${ph.length?`<div class="xph2">${ph.map(({r,q})=>`<a class="xfoto" href="${esc(q.url)}" target="_blank" rel="noopener"><img loading="lazy" src="${esc(q.url)}" alt="" onerror="this.replaceWith(Object.assign(document.createElement('span'),{className:'xno',textContent:'📷 Ver foto'}))"><span>${esc(r.name)}<small>${esc(q.label)}</small></span></a>`).join('')}</div>`:'<p class="mut">No hay fotos vinculadas en este periodo.</p>'}</div>`;
+  });
+  const adm=S.role==='admin';
+  return`<div class="card xwrap"><div class="row xnav no-print">${P.map(([k,l],i)=>`<button class="b ${R.xp===k?'on':''}" data-xp="${k}">Pág ${i+1} · ${l}</button>`).join('')}<span style="margin-left:auto"></span>${adm?'<button class="b" id="xCfg">⚙ Configurar resumen</button>':''}<button class="b" id="xPrint">🖨 Imprimir / Guardar PDF</button></div>
+  ${P.map(([k])=>`<div class="xpage ${R.xp===k?'on':''}" data-pg="${k}">${pg[k]}</div>`).join('')}</div>`}
+function execBind(C){
+  const {R,results,cols}=C;
+  document.querySelectorAll('[data-xp]').forEach(b=>b.onclick=()=>{R.xp=b.dataset.xp;C.re()});
+  const pr=$('#xPrint');if(pr)pr.onclick=()=>{document.body.classList.add('xprn');setTimeout(()=>{window.print();document.body.classList.remove('xprn')},50)};
+  const cf=$('#xCfg');if(cf)cf.onclick=()=>{
+    $('#dlgT').textContent='Configurar resumen gerencial';
+    const parts=results.filter(x=>!x.empty).map(x=>{const bn=x.B.name,k=results.indexOf(x),c0=execCfg(bn);
+      const fc=cols.filter(c=>c.k===k&&!c.hidden&&(c.kind==='field'||c.kind==='asg'));
+      const sino=fc.filter(c=>c.kind==='field'&&c.c.type==='sino'),nums=fc.filter(c=>c.kind==='asg'||(c.kind==='field'&&c.c.type==='numero'));
+      const ck=(g,c,arr)=>`<label style="flex-direction:row;align-items:center;gap:5px;color:var(--ink)"><input type="checkbox" data-b="${esc(bn)}" data-g="${g}" value="${esc(c.key)}" ${!arr||!arr.length||arr.includes(c.key)?'checked':''}>${esc(c.label)}</label>`;
+      return`<div class="rule"><b>${esc(bname(bn))}</b><div class="small mut">Barras de avance (campos SI/NO)</div><div class="row">${sino.map(c=>ck('bars',c,c0.bars)).join('')||'<span class="mut small">sin campos SI/NO</span>'}</div><div class="small mut">Tarjetas (campos numéricos / stock)</div><div class="row">${nums.map(c=>ck('tiles',c,c0.tiles)).join('')||'<span class="mut small">sin campos numéricos</span>'}</div></div>`}).join('');
+    $('#dlgB').innerHTML=`<p class="small mut">Elige qué se muestra en el resumen de cada campaña. Se guarda con la configuración y lo ven todos los accesos.</p>${parts}`;
+    $('#dlgF').innerHTML='<button class="b pri" id="xOk">Guardar</button><button class="b" id="xNo">Cancelar</button>';
+    $('#xNo').onclick=()=>dlg.close();
+    $('#xOk').onclick=()=>{S.cfg.exec=S.cfg.exec||{};
+      results.filter(x=>!x.empty).forEach(x=>{const bn=x.B.name;const o={};['bars','tiles'].forEach(g=>{const all=[...document.querySelectorAll(`#dlgB [data-b="${CSS.escape(bn)}"][data-g="${g}"]`)];const on=all.filter(i=>i.checked).map(i=>i.value);o[g]=on.length===all.length?[]:on});S.cfg.exec[bn]=o});
+      saveCfg();dlg.close();C.re()};
+    dlg.showModal()}}
+
 /* ---------- 7 · publicar y accesos (solo admin) ---------- */
 const chunkRows=(rows)=>{const out=[];let cur=[],sz=0;for(const r of rows){let x=r.length;while(x>0&&(r[x-1]===null||r[x-1]===''||r[x-1]===undefined))x--;const rr=r.slice(0,x);const l=JSON.stringify(rr).length;if(cur.length&&(sz+l>900000||cur.length>=1500)){out.push(cur);cur=[];sz=0}cur.push(rr);sz+=l}if(cur.length)out.push(cur);return out.length?out:[[]]};
 async function upsertCfg(key,value){await sb('rpt_config?on_conflict=key',{method:'POST',headers:{Prefer:'resolution=merge-duplicates,return=minimal'},body:JSON.stringify({key,value,updated_at:new Date().toISOString()})})}
@@ -1558,7 +1639,7 @@ function renderT4(){
   const chipHidden=names.length-chipNames.length;
   // ---- filtros
   const fsum=[R.bases.map(bname).join(', '),GV?(R.view==='ecm'?'por ECM':'por cadena'):'por local',plabel,R.ecm&&'ECM '+R.ecm,R.reg,R.cad].filter(Boolean).join(' · ');
-  let h=`<div class="card"><div class="row" style="align-items:center">${foldBtn('t4')}<span class="small mut" data-foldsum="t4" style="${foldOpen('t4')?'display:none':''};flex:1;min-width:120px">${esc(fsum)}</span><span style="margin-left:auto"></span><button class="b" id="rAdv">⚙ Filtro avanzado${X.nAdv?' ('+X.nAdv+')':''}</button><button class="b" id="rCalc">ƒ Columna calculada</button><button class="b" id="rCsv">Exportar CSV</button><button class="b pri" id="rXls">Exportar Excel</button></div><div data-foldbody="t4" style="${foldStyle('t4')}"><div class="row"><label style="flex:1">Campañas (marca una o varias${chipHidden?' · '+chipHidden+' sin datos en el periodo, ocultas':''})<div class="chips" id="rBases" data-h="${chipHidden}">${chipNames.map(n=>`<label class="${R.bases.includes(n)?'on':''}"><input type="checkbox" value="${esc(n)}" ${R.bases.includes(n)?'checked':''}>${esc(bname(n))}</label>`).join('')}</div></label></div><div class="row">
+  let h=`<div class="card"><div class="row" style="align-items:center">${foldBtn('t4')}<span class="small mut" data-foldsum="t4" style="${foldOpen('t4')?'display:none':''};flex:1;min-width:120px">${esc(fsum)}</span><span style="margin-left:auto"></span><button class="b ${R.exec?'pri':''}" id="rExec">📊 Resumen gerencial</button><button class="b" id="rAdv">⚙ Filtro avanzado${X.nAdv?' ('+X.nAdv+')':''}</button><button class="b" id="rCalc">ƒ Columna calculada</button><button class="b" id="rCsv">Exportar CSV</button><button class="b pri" id="rXls">Exportar Excel</button></div><div data-foldbody="t4" style="${foldStyle('t4')}"><div class="row"><label style="flex:1">Campañas (marca una o varias${chipHidden?' · '+chipHidden+' sin datos en el periodo, ocultas':''})<div class="chips" id="rBases" data-h="${chipHidden}">${chipNames.map(n=>`<label class="${R.bases.includes(n)?'on':''}"><input type="checkbox" value="${esc(n)}" ${R.bases.includes(n)?'checked':''}>${esc(bname(n))}</label>`).join('')}</div></label></div><div class="row">
     <label>Ver por<div class="seg"><button data-v="cad" class="${GV?'on':''}">Cadena</button><button data-v="loc" class="${R.view==='loc'?'on':''}">Local</button>${hasRut?`<button data-v="ecm" class="${R.view==='ecm'?'on':''}">ECM</button>`:''}</div></label>
     <label>Periodo<select id="rPm">${[['week','Una semana'],['weeks','Varias semanas'],['month','Un mes'],['range','Rango de fechas'],['all','Todo']].map(([v,l])=>`<option value="${v}" ${R.pmode===v?'selected':''}>${l}</option>`).join('')}</select></label>
     ${R.pmode==='week'||R.pmode==='weeks'?`<label>${R.pmode==='weeks'?'Desde':'Semana'}<select id="rWk">${weeks.map(w=>`<option value="${w}" ${R.wk===w?'selected':''}>${wkLabel(w)}</option>`).join('')}</select></label>`:''}
@@ -1695,11 +1776,15 @@ function renderT4(){
     rr.slice(0,800).forEach(r=>body+=localRow(r,true));
     if(rr.length>800){body+=`<tr><td colspan="30" class="mut">Mostrando 800 de ${rr.length} locales. Usa los filtros o exporta CSV (incluye todos).</td></tr>`;rr.slice(800).forEach(r=>localRow(r,false))}
   }
+  const XC={R,results,rows,cols,rv,multi,re:()=>renderT4()};
+  if(R.exec)h+='</div>'+execView(XC);else
   h+=`<div class="scroll"><table id="rtab"><thead>${thead}</thead><tbody>${body}</tbody></table></div></div>`;
   $('#t4body').innerHTML=h;
   {const sr=document.querySelector('#rtab tr.sumrow');if(sr){const hh=[...document.querySelectorAll('#rtab thead tr')].reduce((a,t)=>a+t.offsetHeight,0);sr.querySelectorAll('td').forEach(td=>{if(GV)td.style.bottom='0';else td.style.top=hh+'px'})}}
   {let top=0;document.querySelectorAll('#rtab thead tr').forEach(tr=>{tr.querySelectorAll('th').forEach(th=>th.style.top=top+'px');top+=tr.offsetHeight})}
   const re=()=>renderT4();
+  if(R.exec)execBind(XC);
+  $('#rExec').onclick=()=>{R.exec=!R.exec;re()};
   $('#rBases').querySelectorAll('input').forEach(i=>i.onchange=()=>{const sel=[...$('#rBases').querySelectorAll('input:checked')].map(x=>x.value);if(!sel.length){i.checked=true;return}R.bases=sel;R.wk=null;R.wk2=null;R.month=null;R.d1=null;R.d2=null;R.cad='';re()});
   $('#t4body').querySelectorAll('[data-v]').forEach(b=>b.onclick=()=>{const v=b.dataset.v;if(v!=='loc'){R.cad='';if(R.dEcm){R.ecm='';R.dEcm=false}}R.view=v;re()});
   $('#rPm').onchange=e=>{R.pmode=e.target.value;re()};
