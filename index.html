@@ -104,7 +104,7 @@ th[data-sort]{cursor:pointer}th[data-sort]:hover{background:#e3eeee}details.lk s
 .xbig{display:flex;align-items:center;gap:14px;border:2px solid;border-radius:10px;padding:10px 14px;margin:10px 0}.xbig b{font-size:30px}.xbig span{font-size:13px}
 .xtiles{display:flex;flex-wrap:wrap;gap:8px;margin-top:8px}.xtile{flex:1 1 110px;background:#f4f6f9;border-radius:8px;padding:8px 10px;text-align:center}.xtile b{display:block;font-size:20px}.xtile span{font-size:11px;color:var(--mut)}
 .xreg{display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:12px}.xpan{border:1px solid var(--line,#dde2e8);border-radius:10px;padding:10px}.xph{font-weight:700;border-bottom:2px solid;padding-bottom:4px;margin-bottom:6px}.xph small{font-weight:400;color:var(--mut)}
-.xtb{border-collapse:collapse;width:100%;font-size:12.5px}.xtb th,.xtb td{border-bottom:1px solid #e3e7ec;padding:5px 8px;text-align:left}.xtb th.num,.xtb td.num{text-align:right}.xtb .xtot td{font-weight:700;background:#f4f6f9}
+.xtb{border-collapse:collapse;width:100%;font-size:12.5px}.xtb th,.xtb td{border-bottom:1px solid #e3e7ec;padding:5px 8px;text-align:left}.xtb th.num,.xtb td.num{text-align:right}.xtb .xreg1 td{background:#e8eef5;font-weight:700}.xtb .xsub td{font-weight:700;background:#f4f6f9;border-bottom:2px solid #c9d2dc}.xtb .xtot td{font-weight:700;background:#f4f6f9}
 .xdot{display:inline-block;width:9px;height:9px;border-radius:50%;margin:0 4px 0 8px;vertical-align:middle}.xtb .xdot{margin-left:0}
 .xph2{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:10px}.xfoto{display:block;text-decoration:none;color:var(--ink);font-size:11px}.xfoto img{width:100%;height:120px;object-fit:cover;border-radius:6px;background:#eef1f5}.xfoto span{display:block;margin-top:3px}.xfoto small{display:block;color:var(--mut)}.xno{display:flex!important;height:120px;align-items:center;justify-content:center;background:#eef1f5;border-radius:6px}
 @media(max-width:760px){.xbar{grid-template-columns:1fr 60px}.xbar .xt{grid-column:1/-1;grid-row:2}.xbar .xp{grid-row:1;grid-column:2}}
@@ -536,6 +536,7 @@ function windowRecs(recs,mode,win){
   return mode==='cum'?recs.filter(r=>r.ts<=win.to):recs.filter(r=>r.ts>=win.from&&r.ts<=win.to);
 }
 
+const cadArr=v=>Array.isArray(v)?v:v?[v]:[];
 function compute(B,opt){
   const fields=showFields(B).map(f=>({f,c:fieldCfg(f)}));
   const gr=groupsOf(B);const mem=f=>gr.prim.get(f.uid)||[f];
@@ -546,11 +547,14 @@ function compute(B,opt){
   const pids=new Set(opt.univ==='rut'?S.rut.rows.map(r=>r.code):useAsg?asgMap.keys():respKeys());
   const out=[];const manB=manualIndex(B.name);
   const linked={};fields.forEach(({f})=>{linked[f.uid]=B.fields.filter(g=>!mem(f).some(m=>m.uid===g.uid)&&mem(f).some(m=>linkArr(fieldCfg(g).photo).includes(m.uid))).map(g=>({g,c:fieldCfg(g)}))});
+  const sc=(S.cfg.scope||{})[B.name],scC=sc&&sc.cads&&sc.cads.length?new Set(sc.cads.map(norm)):null,scP=sc&&sc.pids&&sc.pids.length?new Set(sc.pids):null;
+  if(scP&&opt.univ!=='resp')scP.forEach(p=>pids.add(p));
   for(const pid of pids){
     const m=S.master.get(pid)||{pid,code:'',name:pid,cad:'',reg:'',ciu:''};
     const recsAll=B.byPid.get(pid)||[];
     const cad=m.cad,reg=m.reg;
-    if(opt.reg&&reg!==opt.reg)continue;if(opt.cad&&cad!==opt.cad)continue;if(opt.ecm&&(m.ecm||'')!==opt.ecm)continue;
+    if(scC||scP){if(!((scC&&scC.has(norm(cad)))||(scP&&scP.has(pid))))continue}
+    const oc=cadArr(opt.cad);if(opt.reg&&reg!==opt.reg)continue;if(oc.length&&!oc.includes(cad))continue;if(opt.ecm&&(m.ecm||'')!==opt.ecm)continue;
     const inWk=windowRecs(recsAll,'rep',opt.win);
     const asg=asgMap.get(pid)||null;
     const cells=fields.map(({f,c})=>{
@@ -1199,7 +1203,7 @@ const XPAL=['#1f4e79','#0f766e','#7a3e9d','#b45309','#9f1239','#2f6f3e'];
 function execCfg(bn){S.cfg.exec=S.cfg.exec||{};return S.cfg.exec[bn]||{}}
 function execView(C){
   const {R,results,rows,cols,rv,multi}=C;
-  const P=[['res','Resultado'],['cad','Por cadena'],['evi','Evidencias']];
+  const P=[['res','Por regional'],['cad','Detalle'],['evi','Evidencias']];
   R.xp=R.xp||'res';
   const bar=(lbl,a,b,col)=>{const p=b?100*a/b:0;return`<div class="xbar"><div class="xl"><span>${esc(lbl)}</span><b>${fmt(a)}/${fmt(b)}</b></div><div class="xt"><i style="width:${Math.min(100,p)}%;background:${col}"></i></div><div class="xp">${fmt(p)}%</div></div>`};
   const tile=(l,v)=>`<div class="xtile"><b>${v}</b><span>${esc(l)}</span></div>`;
@@ -1221,26 +1225,28 @@ function execView(C){
       const tl=pickT.length?`<div class="xtiles">${pickT.map(c=>tile(c.label,fmt(sum(rr,c)))).join('')}${tile('PDV con encuesta',fmt(rr.filter(r=>r.per[k].nrec>0).length)+'/'+fmt(rr.length))}</div>`:`<div class="xtiles">${tile('PDV con encuesta',fmt(rr.filter(r=>r.per[k].nrec>0).length)+'/'+fmt(rr.length))}</div>`;
       return t+big+tl};
     const regs=[...new Set(rs.map(r=>r.reg||'Sin regional'))].sort();
-    pg.res+=`<div class="xsec"><div class="xhd" style="background:${col}"><b>${esc(bname(bn))}</b><span>${fmt(rs.length)} PDV aplicables</span><small>Seguimiento nacional de implementación</small></div>
-      <div class="xst" style="color:${col}">Resultado nacional · implementación</div>${block(rs)}
-      ${regs.length>1?`<div class="xst" style="color:${col}">Resultado por regional</div><div class="xreg">${regs.map(g=>{const rr=rs.filter(r=>(r.reg||'Sin regional')===g);return`<div class="xpan"><div class="xph" style="border-color:${col}">${esc(g)} <small>${fmt(rr.length)} PDV</small></div>${block(rr)}</div>`}).join('')}</div>`:''}</div>`;
+    pg.res+=`<div class="xsec"><div class="xhd" style="background:${col}"><b>${esc(bname(bn))}</b><span>${fmt(rs.length)} PDV aplicables</span><small>Seguimiento de implementación · por regional y total nacional</small></div>
+      <div class="xst" style="color:${col}">Resultado por regional</div><div class="xreg">${regs.map(g=>{const rr=rs.filter(r=>(r.reg||'Sin regional')===g);return`<div class="xpan"><div class="xph" style="border-color:${col}">${esc(g)} <small>${fmt(rr.length)} PDV</small></div>${block(rr)}</div>`}).join('')}</div>
+      <div class="xst" style="color:${col}">Total nacional</div><div class="xpan">${block(rs)}</div></div>`;
     // por cadena
-    const cads=[...new Set(rs.map(r=>r.cad||'(sin cadena)'))].sort();
-    const hc=pickB.concat(pickT);
-    pg.cad+=`<div class="xsec"><div class="xhd" style="background:${col}"><b>${esc(bname(bn))}</b><span>Resultado por cadena</span></div><div class="scroll"><table class="xtb"><thead><tr><th>Cadena</th><th class="num">PDV</th><th class="num">Con encuesta</th>${hc.map(c=>`<th class="num">${esc(String(c.label).slice(0,28))}</th>`).join('')}</tr></thead><tbody>${
-      cads.concat(['TOTAL']).map(g=>{const rr=g==='TOTAL'?rs:rs.filter(r=>(r.cad||'(sin cadena)')===g);
-        return`<tr class="${g==='TOTAL'?'xtot':''}"><td>${esc(g)}</td><td class="num">${fmt(rr.length)}</td><td class="num">${fmt(rr.filter(r=>r.per[k].nrec>0).length)}</td>${hc.map(c=>{if(pickB.includes(c)){const a=si(rr,c),p=rr.length?100*a/rr.length:0;return`<td class="num"><span class="xdot" style="background:${p>=80?'#2f9e5b':p>=50?'#e0a800':p>=20?'#e8741f':'#d13b3b'}"></span>${fmt(a)} · ${fmt(p)}%</td>`}return`<td class="num">${fmt(sum(rr,c))}</td>`}).join('')}</tr>`}).join('')}</tbody></table></div>
+    const hc=pickB.concat(pickT),byL=R.xg==='loc';
+    const cell=(rr,c)=>{if(pickB.includes(c)){const a=si(rr,c),p=rr.length?100*a/rr.length:0;return`<td class="num"><span class="xdot" style="background:${p>=80?'#2f9e5b':p>=50?'#e0a800':p>=20?'#e8741f':'#d13b3b'}"></span>${fmt(a)} · ${fmt(p)}%</td>`}return`<td class="num">${fmt(sum(rr,c))}</td>`};
+    const trow=(lbl,rr,cls)=>`<tr class="${cls||''}"><td>${esc(lbl)}</td><td class="num">${fmt(rr.length)}</td><td class="num">${fmt(rr.filter(r=>r.per[k].nrec>0).length)}</td>${hc.map(c=>cell(rr,c)).join('')}</tr>`;
+    const grp=(rr,g)=>byL?rr.slice().sort((a,b)=>(a.cad||'').localeCompare(b.cad||'')||a.name.localeCompare(b.name)).map(r=>trow(r.name+(r.cad?' · '+r.cad:''),[r])).join(''):[...new Set(rr.map(r=>r.cad||'(sin cadena)'))].sort().map(g2=>trow(g2,rr.filter(r=>(r.cad||'(sin cadena)')===g2))).join('');
+    pg.cad+=`<div class="xsec"><div class="xhd" style="background:${col}"><b>${esc(bname(bn))}</b><span>Resultado por regional · ${byL?'detalle por local':'detalle por cadena'}</span></div><div class="scroll"><table class="xtb"><thead><tr><th>${byL?'Local':'Cadena'}</th><th class="num">PDV</th><th class="num">Con encuesta</th>${hc.map(c=>`<th class="num">${esc(String(c.label).slice(0,28))}</th>`).join('')}</tr></thead><tbody>${
+      regs.map(g=>{const rr=rs.filter(r=>(r.reg||'Sin regional')===g);return`<tr class="xreg1"><td colspan="${3+hc.length}">${esc(g)}</td></tr>`+grp(rr)+trow('Subtotal '+g,rr,'xsub')}).join('')}${trow('TOTAL NACIONAL',rs,'xtot')}</tbody></table></div>
       <div class="small mut" style="margin-top:6px"><span class="xdot" style="background:#2f9e5b"></span>≥80% <span class="xdot" style="background:#e0a800"></span>50–79% <span class="xdot" style="background:#e8741f"></span>20–49% <span class="xdot" style="background:#d13b3b"></span>&lt;20%</div></div>`;
     // evidencias
     const ph=[];rs.forEach(r=>{const p=r.per[k];const seen=new Set();p.cells.forEach(c=>{if(c.info)c.info.photos.forEach(q=>{if(!seen.has(q.url)&&ph.length<60){seen.add(q.url);ph.push({r,q})}})})});
     pg.evi+=`<div class="xsec"><div class="xhd" style="background:${col}"><b>${esc(bname(bn))}</b><span>Evidencias fotográficas</span></div>${ph.length?`<div class="xph2">${ph.map(({r,q})=>`<a class="xfoto" href="${esc(q.url)}" target="_blank" rel="noopener"><img loading="lazy" src="${esc(q.url)}" alt="" onerror="this.replaceWith(Object.assign(document.createElement('span'),{className:'xno',textContent:'📷 Ver foto'}))"><span>${esc(r.name)}<small>${esc(q.label)}</small></span></a>`).join('')}</div>`:'<p class="mut">No hay fotos vinculadas en este periodo.</p>'}</div>`;
   });
   const adm=S.role==='admin';
-  return`<div class="card xwrap"><div class="row xnav no-print">${P.map(([k,l],i)=>`<button class="b ${R.xp===k?'on':''}" data-xp="${k}">Pág ${i+1} · ${l}</button>`).join('')}<span style="margin-left:auto"></span>${adm?'<button class="b" id="xCfg">⚙ Configurar resumen</button>':''}<button class="b" id="xPrint">🖨 Imprimir / Guardar PDF</button></div>
+  return`<div class="card xwrap"><div class="row xnav no-print">${P.map(([k,l],i)=>`<button class="b ${R.xp===k?'on':''}" data-xp="${k}">Pág ${i+1} · ${l}</button>`).join('')}<span style="margin-left:auto"></span>${R.xp==='cad'?`<span class="seg"><button data-xg="cad" class="${R.xg==='loc'?'':'on'}">Por cadena</button><button data-xg="loc" class="${R.xg==='loc'?'on':''}">Por local</button></span>`:''}${adm?'<button class="b" id="xCfg">⚙ Configurar resumen</button>':''}<button class="b" id="xPrint">🖨 Imprimir / Guardar PDF</button></div>
   ${P.map(([k])=>`<div class="xpage ${R.xp===k?'on':''}" data-pg="${k}">${pg[k]}</div>`).join('')}</div>`}
 function execBind(C){
   const {R,results,cols}=C;
   document.querySelectorAll('[data-xp]').forEach(b=>b.onclick=()=>{R.xp=b.dataset.xp;C.re()});
+  document.querySelectorAll('[data-xg]').forEach(b=>b.onclick=()=>{R.xg=b.dataset.xg;C.re()});
   const pr=$('#xPrint');if(pr)pr.onclick=()=>{document.body.classList.add('xprn');setTimeout(()=>{window.print();document.body.classList.remove('xprn')},50)};
   const cf=$('#xCfg');if(cf)cf.onclick=()=>{
     $('#dlgT').textContent='Configurar resumen gerencial';
@@ -1257,6 +1263,56 @@ function execBind(C){
       saveCfg();dlg.close();C.re()};
     dlg.showModal()}}
 
+
+/* ---------- selección múltiple de cadenas y alcance por campaña ---------- */
+function cadPick(all,done){
+  const R=S.rep;let sel=new Set(cadArr(R.cad));
+  const draw=q=>{$('#cpL').innerHTML=all.filter(c=>norm(c).includes(norm(q||''))).map(c=>`<label style="display:flex;gap:6px;align-items:center;color:var(--ink)"><input type="checkbox" value="${esc(c)}" ${sel.has(c)?'checked':''}>${esc(c)}</label>`).join('')||'<span class="mut small">sin resultados</span>';
+    $('#cpL').querySelectorAll('input').forEach(i=>i.onchange=()=>{i.checked?sel.add(i.value):sel.delete(i.value)})};
+  $('#dlgT').textContent='Elegir cadenas';
+  $('#dlgB').innerHTML='<div class="row"><label>Buscar<input type="text" id="cpQ"></label><button class="lnk" id="cpAll">Marcar visibles</button><button class="lnk" id="cpNone">Ninguna</button></div><div id="cpL" style="max-height:50vh;overflow:auto;display:grid;gap:4px;margin-top:8px"></div>';
+  $('#dlgF').innerHTML='<button class="b" onclick="dlg.close()">Cancelar</button><button class="b pri" id="cpOk">Aplicar</button>';
+  draw('');$('#cpQ').oninput=e=>draw(e.target.value);
+  $('#cpAll').onclick=()=>{$('#cpL').querySelectorAll('input').forEach(i=>{i.checked=true;sel.add(i.value)})};
+  $('#cpNone').onclick=()=>{sel.clear();draw($('#cpQ').value)};
+  $('#cpOk').onclick=()=>{R.cad=[...sel];dlg.close();done()};
+  dlg.showModal()}
+function scCads(){const a=new Set();S.master.forEach(m=>{if(m.cad)a.add(m.cad)});(S.rut&&S.rut.rows||[]).forEach(r=>{const c=rutCad(r);if(c)a.add(c)});return[...a].sort()}
+function scBind(bnames,redo){
+  const apply=()=>{saveCfg();indexBases();redo()};
+  document.querySelectorAll('[data-scx]').forEach(b=>b.onclick=()=>{delete S.cfg.scope[bnames[+b.dataset.scx]];apply()});
+  document.querySelectorAll('[data-sc]').forEach(b=>b.onclick=()=>{
+    const n=bnames[+b.dataset.sc];const sc=(S.cfg.scope||{})[n]||{};let sel=new Set(sc.cads||[]);const all=scCads();
+    $('#dlgT').textContent='Alcance · '+bname(n);
+    const draw=q=>{$('#spL').innerHTML=all.filter(c=>norm(c).includes(norm(q||''))).map(c=>`<label style="display:flex;gap:6px;align-items:center;color:var(--ink)"><input type="checkbox" value="${esc(c)}" ${sel.has(c)?'checked':''}>${esc(c)}</label>`).join('');
+      $('#spL').querySelectorAll('input').forEach(i=>i.onchange=()=>{i.checked?sel.add(i.value):sel.delete(i.value)})};
+    $('#dlgB').innerHTML=`<b>Cadenas que aplican</b><div class="row"><label>Buscar<input type="text" id="spQ"></label><button class="lnk" id="spNone">Ninguna</button></div><div id="spL" style="max-height:30vh;overflow:auto;display:grid;gap:4px;margin:6px 0"></div>
+      <b>Listado de locales que aplican</b><p class="small mut" style="margin:2px 0">Códigos separados por línea, coma o espacio (se suman a las cadenas elegidas).</p><textarea id="spP" rows="5" style="width:100%">${esc((sc.pids||[]).join('\n'))}</textarea>`;
+    $('#dlgF').innerHTML='<button class="b" onclick="dlg.close()">Cancelar</button><button class="b pri" id="spOk">Guardar</button>';
+    draw('');$('#spQ').oninput=e=>draw(e.target.value);$('#spNone').onclick=()=>{sel.clear();draw($('#spQ').value)};
+    $('#spOk').onclick=()=>{const pids=[...new Set($('#spP').value.split(/[\s,;]+/).filter(isCode))];S.cfg.scope=S.cfg.scope||{};
+      if(sel.size||pids.length)S.cfg.scope[n]={cads:[...sel],pids};else delete S.cfg.scope[n];dlg.close();apply()};
+    dlg.showModal()});
+  $('#scTpl').onclick=()=>{const wb=XLSX.utils.book_new();const ex=bnames[0]||'';
+    XLSX.utils.book_append_sheet(wb,XLSX.utils.aoa_to_sheet([['Campaña','Cadena','Código local'],[ex,'TIA',''],[ex,'',11935425]]),'Alcance');
+    XLSX.utils.book_append_sheet(wb,XLSX.utils.aoa_to_sheet([['Campañas disponibles'],...bnames.map(n=>[n])]),'Campañas disponibles');
+    XLSX.utils.book_append_sheet(wb,XLSX.utils.aoa_to_sheet([['Cadenas disponibles'],...scCads().map(c=>[c])]),'Cadenas disponibles');
+    XLSX.writeFile(wb,'plantilla_alcance_campanas.xlsx')};
+  $('#scFile').onchange=async e=>{const f=e.target.files[0];if(!f)return;const msg=$('#scMsg');
+    try{const wb=XLSX.read(await f.arrayBuffer(),{type:'array'});const sn=wb.SheetNames.find(n=>/^alcance$/i.test(n.trim()))||wb.SheetNames[0];
+      const rows=XLSX.utils.sheet_to_json(wb.Sheets[sn],{header:1,defval:''});
+      const h=rows[0].map(norm);const ib=h.findIndex(x=>/^(campana|base)/.test(x)),ic=h.findIndex(x=>/^cadena/.test(x)),ip=h.findIndex(x=>/^(codigo|cod|pdv)/.test(x));
+      if(ib<0||(ic<0&&ip<0))throw new Error('faltan columnas Campaña y Cadena / Código local');
+      const byN=new Map();bnames.forEach(n=>{byN.set(norm(n),n);if(S.cfg.alias&&S.cfg.alias[n])byN.set(norm(S.cfg.alias[n]),n)});
+      const known=new Map(scCads().map(c=>[norm(c),c]));const nw={};const bad=new Set();
+      rows.slice(1).forEach(r=>{const cp=String(r[ib]).trim();if(!cp)return;const B=byN.get(norm(cp));if(!B){bad.add(cp);return}
+        const o=nw[B]=nw[B]||{cads:new Set(),pids:new Set()};
+        const c=ic>=0?String(r[ic]).trim():'';if(c)o.cads.add(known.get(norm(c))||c);
+        const p=ip>=0?String(r[ip]).trim():'';if(isCode(p))o.pids.add(p)});
+      S.cfg.scope=S.cfg.scope||{};Object.entries(nw).forEach(([B,o])=>{if(o.cads.size||o.pids.size)S.cfg.scope[B]={cads:[...o.cads],pids:[...o.pids]}});
+      saveCfg();indexBases();redo();
+      $('#scMsg').innerHTML='<span style="color:var(--ok)">Alcance cargado para '+Object.keys(nw).length+' campaña(s).</span>'+(bad.size?' <span class="pill p-warn">No reconocidas: '+[...bad].map(esc).join(', ')+'</span>':'')}
+    catch(x){msg.innerHTML='<span style="color:var(--bad)">No pude leer el archivo: '+esc(x.message)+'</span>'}}}
 /* ---------- 7 · publicar y accesos (solo admin) ---------- */
 const chunkRows=(rows)=>{const out=[];let cur=[],sz=0;for(const r of rows){let x=r.length;while(x>0&&(r[x-1]===null||r[x-1]===''||r[x-1]===undefined))x--;const rr=r.slice(0,x);const l=JSON.stringify(rr).length;if(cur.length&&(sz+l>900000||cur.length>=1500)){out.push(cur);cur=[];sz=0}cur.push(rr);sz+=l}if(cur.length)out.push(cur);return out.length?out:[[]]};
 async function upsertCfg(key,value){await sb('rpt_config?on_conflict=key',{method:'POST',headers:{Prefer:'resolution=merge-duplicates,return=minimal'},body:JSON.stringify({key,value,updated_at:new Date().toISOString()})})}
@@ -1366,6 +1422,10 @@ function renderT3(){
    <td><select data-a="${i}" data-k="link"><option value="">— ninguna —</option>${bnames.map(n=>`<option ${a.link===n?'selected':''}>${esc(n)}</option>`).join('')}</select></td><td style="white-space:nowrap"><button class="lnk" data-edl="${i}">editar locales</button> · <button class="lnk" data-del="${i}">quitar</button></td></tr>`});
   if(!S.assign.length)h+=`<tr><td colspan="7" class="mut">Aún no hay asignaciones.</td></tr>`;
   h+=`</table></div></div>`;
+  h+=`<div class="card"><h2>Alcance por campaña (qué cadenas o locales aplican)</h2><p class="small mut">Por cada campaña puedes limitar el reporte a ciertas <b>cadenas</b> y/o a un <b>listado de locales</b> (aplica lo que cumpla alguna de las dos). Sin selección = todos. Puedes elegirlo aquí o cargarlo con la plantilla.</p>
+   <div class="scroll"><table><tr><th>Campaña</th><th>Aplica a</th><th></th></tr>${bnames.map((n,i)=>{const sc=(S.cfg.scope||{})[n]||{};const nc=(sc.cads||[]).length,np=(sc.pids||[]).length;
+    return`<tr><td>${esc(bname(n))}</td><td class="small">${nc||np?[nc?nc+' cadena'+(nc>1?'s':'')+': '+esc(sc.cads.slice(0,4).join(', '))+(nc>4?'…':''):'',np?np+' locales':''].filter(Boolean).join(' · '):'<span class="mut">Todos</span>'}</td><td style="white-space:nowrap"><button class="b" data-sc="${i}">Elegir…</button> ${nc||np?`<button class="lnk" data-scx="${i}">Quitar</button>`:''}</td></tr>`}).join('')}</table></div>
+   <div class="row" style="margin-top:8px"><button class="b" id="scTpl">⬇ Plantilla de alcance</button><label>Cargar plantilla llena<input type="file" id="scFile" accept=".xlsx,.xls,.csv"></label></div><div id="scMsg" class="small" style="margin-top:6px"></div></div>`;
   h+=`<div class="card"><h2>Cargar locales desde un Excel (plantilla)</h2><p class="small mut">1) Descarga la plantilla: trae la hoja <b>Locales</b> (Código · Cantidad · Campaña) y la hoja <b>Campañas disponibles</b> con los nombres válidos. 2) Llénala (una fila por local; la cantidad es opcional; en Campaña pon el nombre exacto). 3) Cárgala aquí: se crea una lista por cada campaña y se vuelve a cargar sin duplicar.</p>
    <div class="row"><button class="b" id="tplDl">⬇ Descargar plantilla</button><label>Cargar Excel lleno<input type="file" id="tplFile" accept=".xlsx,.xls,.csv"></label></div><div id="tplMsg" class="small" style="margin-top:6px"></div></div>`;
   h+=`<div class="grid2" style="grid-template-columns:1fr 1fr"><div class="card"><h2>Importar desde una hoja de este Excel</h2>
@@ -1377,6 +1437,7 @@ function renderT3(){
   $('#t3body').innerHTML=h;
   $('#t3body').querySelectorAll('[data-a]').forEach(el=>el.onchange=()=>{S.cfg.assign[+el.dataset.a][el.dataset.k]=el.value;saveCfg();buildAssignments();indexBases();renderT3()});
   $('#t3body').querySelectorAll('[data-del]').forEach(el=>el.onclick=()=>{S.cfg.assign.splice(+el.dataset.del,1);saveCfg();buildAssignments();indexBases();renderT3()});
+  scBind(bnames,renderT3);
   $('#tplDl').onclick=()=>{
     const wb=XLSX.utils.book_new();
     const ex=Object.keys(S.bases)[0]||'';
@@ -1548,7 +1609,7 @@ function renderT4(){
   else if(R.pmode==='range'){const a=Date.parse(R.d1+'T00:00:00Z'),b=Date.parse(R.d2+'T00:00:00Z');if(!isNaN(a)&&!isNaN(b)){win={from:Math.min(a,b),to:Math.max(a,b)+DAY-1};plabel=R.d1+' → '+R.d2}}
   const regs=['COSTA','SIERRA'];
   let results=Bs.map(B=>({B,res:compute(B,{win,univ:R.univ,reg:R.reg,cad:R.cad,ecm:R.ecm})}));
-  const cadCnt=new Map();(R.cad?Bs.map(B=>compute(B,{win,univ:R.univ,reg:R.reg,ecm:R.ecm})):results.map(x=>x.res)).forEach(res=>res.rows.forEach(r=>{const k=r.m.cad||'';cadCnt.set(k,(cadCnt.get(k)||0)+1)}));
+  const cadCnt=new Map();(cadArr(R.cad).length?Bs.map(B=>compute(B,{win,univ:R.univ,reg:R.reg,ecm:R.ecm})):results.map(x=>x.res)).forEach(res=>res.rows.forEach(r=>{const k=r.m.cad||'';cadCnt.set(k,(cadCnt.get(k)||0)+1)}));
   const cads=[...cadCnt].sort((a,b)=>b[1]-a[1]).map(x=>x[0]).filter(Boolean);
   results.forEach(x=>{x.empty=!x.res.rows.some(r=>r.nrec>0)});
   const emptyNames=results.filter(x=>x.empty).map(x=>bname(x.B.name));
@@ -1638,7 +1699,7 @@ function renderT4(){
   const chipNames=names.filter(n=>R.bases.includes(n)?!results.every(x=>x.B.name!==n)||hasData(n):hasData(n));
   const chipHidden=names.length-chipNames.length;
   // ---- filtros
-  const fsum=[R.bases.map(bname).join(', '),GV?(R.view==='ecm'?'por ECM':'por cadena'):'por local',plabel,R.ecm&&'ECM '+R.ecm,R.reg,R.cad].filter(Boolean).join(' · ');
+  const fsum=[R.bases.map(bname).join(', '),GV?(R.view==='ecm'?'por ECM':'por cadena'):'por local',plabel,R.ecm&&'ECM '+R.ecm,R.reg,cadArr(R.cad).join(' + ')].filter(Boolean).join(' · ');
   let h=`<div class="card"><div class="row" style="align-items:center">${foldBtn('t4')}<span class="small mut" data-foldsum="t4" style="${foldOpen('t4')?'display:none':''};flex:1;min-width:120px">${esc(fsum)}</span><span style="margin-left:auto"></span><button class="b ${R.exec?'pri':''}" id="rExec">📊 Resumen gerencial</button><button class="b" id="rAdv">⚙ Filtro avanzado${X.nAdv?' ('+X.nAdv+')':''}</button><button class="b" id="rCalc">ƒ Columna calculada</button><button class="b" id="rCsv">Exportar CSV</button><button class="b pri" id="rXls">Exportar Excel</button></div><div data-foldbody="t4" style="${foldStyle('t4')}"><div class="row"><label style="flex:1">Campañas (marca una o varias${chipHidden?' · '+chipHidden+' sin datos en el periodo, ocultas':''})<div class="chips" id="rBases" data-h="${chipHidden}">${chipNames.map(n=>`<label class="${R.bases.includes(n)?'on':''}"><input type="checkbox" value="${esc(n)}" ${R.bases.includes(n)?'checked':''}>${esc(bname(n))}</label>`).join('')}</div></label></div><div class="row">
     <label>Ver por<div class="seg"><button data-v="cad" class="${GV?'on':''}">Cadena</button><button data-v="loc" class="${R.view==='loc'?'on':''}">Local</button>${hasRut?`<button data-v="ecm" class="${R.view==='ecm'?'on':''}">ECM</button>`:''}</div></label>
     <label>Periodo<select id="rPm">${[['week','Una semana'],['weeks','Varias semanas'],['month','Un mes'],['range','Rango de fechas'],['all','Todo']].map(([v,l])=>`<option value="${v}" ${R.pmode===v?'selected':''}>${l}</option>`).join('')}</select></label>
@@ -1649,7 +1710,7 @@ function renderT4(){
     <label>Universo de locales<select id="rUniv"><option value="auto" ${R.univ==='auto'?'selected':''}>Automático${anyLinks?' (asignados si hay lista)':' (los que respondieron)'}</option><option value="asig" ${R.univ==='asig'?'selected':''}>Solo asignados / participantes</option><option value="resp" ${R.univ==='resp'?'selected':''}>Los que respondieron en el periodo</option>${hasRut?`<option value="rut" ${R.univ==='rut'?'selected':''}>Locales del rutero</option>`:''}</select></label>
     ${hasRut?`<label>ECM<select id="rEcm"><option value="">todos</option>${[...new Set(S.rut.rows.map(x=>x.ecm).filter(Boolean))].sort().map(e=>`<option ${R.ecm===e?'selected':''}>${esc(e)}</option>`).join('')}</select></label>`:''}
     <label>Regional<select id="rReg"><option value="">todas</option>${regs.map(r=>`<option ${R.reg===r?'selected':''}>${r}</option>`).join('')}</select></label>
-    ${R.view==='loc'?`<label>Cadena<select id="rCad"><option value="">todas</option>${cads.slice(0,60).map(r=>`<option ${R.cad===r?'selected':''}>${esc(r)}</option>`).join('')}</select></label><label>Buscar local<input type="text" id="rQ" value="${esc(R.q)}" style="width:160px"></label><label style="flex-direction:row;align-items:center;gap:5px;color:var(--ink)"><input type="checkbox" id="rBad" ${R.bad?'checked':''}> solo incumplimientos</label>`:''}
+    ${R.view==='loc'?`<label>Cadena<button class="b" id="rCad" type="button" style="min-width:140px;text-align:left">${cadArr(R.cad).length?(cadArr(R.cad).length===1?esc(cadArr(R.cad)[0]):cadArr(R.cad).length+' cadenas'):'todas'} ▾</button></label><label>Buscar local<input type="text" id="rQ" value="${esc(R.q)}" style="width:160px"></label><label style="flex-direction:row;align-items:center;gap:5px;color:var(--ink)"><input type="checkbox" id="rBad" ${R.bad?'checked':''}> solo incumplimientos</label>`:''}
     <label>Ordenar por<select id="rSortK"><option value="">— orden por defecto —</option>${fixedH.map((t,i)=>`<option value="${fixedK[i]}" ${sk&&sk.k===fixedK[i]?'selected':''}>${t}</option>`).join('')}${cols.filter(c=>!c.hidden&&c.kind!=='nodata').map(c=>`<option value="${esc(c.key)}" ${sk&&sk.k===c.key?'selected':''}>${esc((multi&&c.k>=0?bname(results[c.k].B.name)+' · ':'')+String(c.label).slice(0,40))}</option>`).join('')}</select></label><div class="seg" style="align-self:flex-end"><button id="rSortA" class="${sk&&sk.d>0?'on':''}" title="Ascendente">▲ Asc</button><button id="rSortD" class="${sk&&sk.d<0?'on':''}" title="Descendente">▼ Desc</button></div>
     </div></div>
     <div class="small mut" style="margin-bottom:8px">${hiddenN.length?`<span class="pill p-warn">Sin datos en este periodo, ocultas: ${hiddenN.map(esc).join(', ')}</span> `:''}${X.any?rows.length+' de '+nAll:rows.length} locales · ${esc(plabel)} · qué columnas se ven y su orden se define en “Campos y reglas”</div>`;
@@ -1786,7 +1847,7 @@ function renderT4(){
   if(R.exec)execBind(XC);
   $('#rExec').onclick=()=>{R.exec=!R.exec;re()};
   $('#rBases').querySelectorAll('input').forEach(i=>i.onchange=()=>{const sel=[...$('#rBases').querySelectorAll('input:checked')].map(x=>x.value);if(!sel.length){i.checked=true;return}R.bases=sel;R.wk=null;R.wk2=null;R.month=null;R.d1=null;R.d2=null;R.cad='';re()});
-  $('#t4body').querySelectorAll('[data-v]').forEach(b=>b.onclick=()=>{const v=b.dataset.v;if(v!=='loc'){R.cad='';if(R.dEcm){R.ecm='';R.dEcm=false}}R.view=v;re()});
+  $('#t4body').querySelectorAll('[data-v]').forEach(b=>b.onclick=()=>{const v=b.dataset.v;if(v!=='loc'){R.cad=[];if(R.dEcm){R.ecm='';R.dEcm=false}}R.view=v;re()});
   $('#rPm').onchange=e=>{R.pmode=e.target.value;re()};
   if($('#rWk'))$('#rWk').onchange=e=>{R.wk=+e.target.value;re()};
   if($('#rWk2'))$('#rWk2').onchange=e=>{R.wk2=+e.target.value;re()};
@@ -1804,11 +1865,11 @@ function renderT4(){
   $('#rUniv').onchange=e=>{R.univ=e.target.value;re()};
   if($('#rEcm'))$('#rEcm').onchange=e=>{R.ecm=e.target.value;R.dEcm=false;re()};
   $('#rReg').onchange=e=>{R.reg=e.target.value;re()};
-  if($('#rCad'))$('#rCad').onchange=e=>{R.cad=e.target.value;re()};
+  if($('#rCad'))$('#rCad').onclick=()=>cadPick(cads,re);
   if($('#rQ'))$('#rQ').onchange=e=>{R.q=e.target.value;re()};
   if($('#rBad'))$('#rBad').onchange=e=>{R.bad=e.target.checked;re()};
   if(canEdit())$('#t4body').querySelectorAll('[data-ed]').forEach(td=>td.onclick=e=>{if(e.target.closest('a'))return;manualDialog(+td.dataset.ed)});
-  $('#t4body').querySelectorAll('[data-cad]').forEach(b=>b.onclick=()=>{if(R.view==='ecm'){R.ecm=b.dataset.cad==='(sin ECM)'?'':b.dataset.cad;R.dEcm=true}else R.cad=b.dataset.cad;R.view='loc';re()});
+  $('#t4body').querySelectorAll('[data-cad]').forEach(b=>b.onclick=()=>{if(R.view==='ecm'){R.ecm=b.dataset.cad==='(sin ECM)'?'':b.dataset.cad;R.dEcm=true}else R.cad=[b.dataset.cad];R.view='loc';re()});
   $('#rCsv').onclick=()=>{
     const csv=[csvH,...csvB].map(r=>r.map(c=>'"'+String(c).replace(/"/g,'""')+'"').join(',')).join('\n');
     const a=document.createElement('a');a.href=URL.createObjectURL(new Blob(['﻿'+csv],{type:'text/csv'}));a.download='reporte_'+R.bases.join('+').replace(/\W+/g,'_').slice(0,60)+'.csv';a.click()};
