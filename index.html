@@ -94,7 +94,7 @@ th[data-sort]{cursor:pointer}th[data-sort]:hover{background:#e3eeee}details.lk s
 .kpi .tile{min-width:150px}
 @media(max-width:900px){.grid2{grid-template-columns:1fr}}
 
-.gm #rAdv,.gm #rCalc,.gm #rCsv,.gm #rXls,.gm label:has([data-v]),.gm label:has(#rSortK),.gm .seg:has(#rSortA),.gm label:has(#rQ),.gm label:has(#rBad),.gm #fClear{display:none!important}
+.gm #rAdv,.gm #rCalc,.gm #rCsv,.gm #rXls,.gm label:has([data-v]),.gm label:has(#rSortK),.gm .seg:has(#rSortA),.gm label:has(#rBad),.gm #fClear{display:none!important}
 .xwrap{padding:12px}.xnav{gap:6px;margin-bottom:10px}.xnav .b.on{background:var(--acc);color:#fff}
 .xpage{display:none}.xpage.on{display:block}
 .xsec{margin-bottom:18px;break-inside:avoid}.xhd{color:#fff;border-radius:8px;padding:10px 14px;display:flex;flex-wrap:wrap;gap:4px 14px;align-items:baseline;margin-bottom:10px}
@@ -1208,7 +1208,7 @@ const XPAL=['#1f4e79','#0f766e','#7a3e9d','#b45309','#9f1239','#2f6f3e'];
 function execCfg(bn){S.cfg.exec=S.cfg.exec||{};return S.cfg.exec[bn]||{}}
 function execView(C){
   const {R,results,rows,cols,rv,multi}=C;
-  const P=[['res','Por regional'],['cad','Detalle'],['evi','Evidencias']];
+  const P=[['res','Por regional'],['cad','Detalle'],['evi','Evidencias']];S.exg=[];
   R.xp=R.xp||'res';
   const bar=(lbl,a,b,col)=>{const p=b?100*a/b:0;return`<div class="xbar"><div class="xl"><span>${esc(lbl)}</span><b>${fmt(a)}/${fmt(b)}</b></div><div class="xt"><i style="width:${Math.min(100,p)}%;background:${col}"></i></div><div class="xp">${fmt(p)}%</div></div>`};
   const tile=(l,v)=>`<div class="xtile"><b>${v}</b><span>${esc(l)}</span></div>`;
@@ -1237,10 +1237,10 @@ function execView(C){
     const hc=pickB.concat(pickT),byL=R.xg==='loc';
     const mk=(rr,c)=>S.role==='admin'&&rr.length===1&&(()=>{const q=rv(rr[0],c).cell;return q&&q.man})()?' style="background:#fff1a8"':'';
     const cell=(rr,c)=>{if(pickB.includes(c)){const a=si(rr,c),p=rr.length?100*a/rr.length:0;return`<td class="num"${mk(rr,c)}><span class="xdot" style="background:${p>=80?'#2f9e5b':p>=50?'#e0a800':p>=20?'#e8741f':'#d13b3b'}"></span>${fmt(a)} · ${fmt(p)}%</td>`}return`<td class="num"${mk(rr,c)}>${fmt(sum(rr,c))}</td>`};
-    const trow=(lbl,rr,cls,ei)=>`<tr class="${cls||''}${ei!=null?' xed':''}"${ei!=null?` data-exr="${ei}" title="Clic para registrar un valor manual (solo resumen gerencial)"`:''}><td>${esc(lbl)}</td><td class="num">${fmt(rr.length)}</td><td class="num">${fmt(rr.filter(r=>r.per[k].nrec>0).length)}</td>${hc.map(c=>cell(rr,c)).join('')}</tr>`;
-    const grp=(rr,g)=>byL?rr.slice().sort((a,b)=>(a.cad||'').localeCompare(b.cad||'')||a.name.localeCompare(b.name)).map(r=>trow(r.name+(r.cad?' · '+r.cad:''),[r],'',canEdit()?S.edits.push({r,k,uid:null})-1:null)).join(''):[...new Set(rr.map(r=>r.cad||'(sin cadena)'))].sort().map(g2=>trow(g2,rr.filter(r=>(r.cad||'(sin cadena)')===g2))).join('');
+    const trow=(lbl,rr,cls,ei,kd)=>`<tr class="${cls||''}${ei!=null?' xed':''}"${ei!=null?` data-${kd||'exr'}="${ei}" title="${kd==='exg'?'Clic para cambiar un dato en varios locales de esta cadena':'Clic para registrar un valor manual'} (solo resumen gerencial)"`:''}><td>${esc(lbl)}</td><td class="num">${fmt(rr.length)}</td><td class="num">${fmt(rr.filter(r=>r.per[k].nrec>0).length)}</td>${hc.map(c=>cell(rr,c)).join('')}</tr>`;
+    const grp=(rr,g)=>byL?rr.slice().sort((a,b)=>(a.cad||'').localeCompare(b.cad||'')||a.name.localeCompare(b.name)).map(r=>trow(r.name+(r.cad?' · '+r.cad:''),[r],'',canEdit()?S.edits.push({r,k,uid:null})-1:null)).join(''):[...new Set(rr.map(r=>r.cad||'(sin cadena)'))].sort().map(g2=>{const q=rr.filter(r=>(r.cad||'(sin cadena)')===g2);return trow(g2,q,'',canEdit()?S.exg.push({k,rr:q,cad:g2,reg:g})-1:null,'exg')}).join('');
     pg.cad+=`<div class="xsec"><div class="xhd" style="background:${col}"><b>${esc(bname(bn))}</b><span>Resultado por regional · ${byL?'detalle por local':'detalle por cadena'}</span></div><div class="scroll"><table class="xtb"><thead><tr><th>${byL?'Local':'Cadena'}</th><th class="num">PDV</th><th class="num">Con encuesta</th>${hc.map(c=>`<th class="num">${esc(String(c.label).slice(0,28))}</th>`).join('')}</tr></thead><tbody>${
-      regs.map(g=>{const rr=rs.filter(r=>(r.reg||'Sin regional')===g);return`<tr class="xreg1"><td colspan="${3+hc.length}">${esc(g)}</td></tr>`+grp(rr)+trow('Subtotal '+g,rr,'xsub')}).join('')}${trow('TOTAL NACIONAL',rs,'xtot')}</tbody></table></div>
+      regs.map(g=>{const rr=rs.filter(r=>(r.reg||'Sin regional')===g);return`<tr class="xreg1"><td colspan="${3+hc.length}">${esc(g)}</td></tr>`+grp(rr,g)+trow('Subtotal '+g,rr,'xsub')}).join('')}${trow('TOTAL NACIONAL',rs,'xtot')}</tbody></table></div>
       <div class="small mut" style="margin-top:6px"><span class="xdot" style="background:#2f9e5b"></span>≥80% <span class="xdot" style="background:#e0a800"></span>50–79% <span class="xdot" style="background:#e8741f"></span>20–49% <span class="xdot" style="background:#d13b3b"></span>&lt;20%</div></div>`;
     // evidencias
     const ph=[];rs.forEach(r=>{const p=r.per[k];const seen=new Set();p.cells.forEach(c=>{if(c.info)c.info.photos.forEach(q=>{if(!seen.has(q.url)&&ph.length<60){seen.add(q.url);ph.push({r,q})}})})});
@@ -1253,6 +1253,7 @@ function execBind(C){
   const {R,results,cols}=C;
   document.querySelectorAll('[data-xp]').forEach(b=>b.onclick=()=>{R.xp=b.dataset.xp;C.re()});
   document.querySelectorAll('[data-xg]').forEach(b=>b.onclick=()=>{R.xg=b.dataset.xg;C.re()});
+  document.querySelectorAll('[data-exg]').forEach(tr=>tr.onclick=()=>grpDialog(+tr.dataset.exg));
   document.querySelectorAll('[data-exr]').forEach(tr=>tr.onclick=()=>manualDialog(+tr.dataset.exr));
   const pr=$('#xPrint');if(pr)pr.onclick=()=>{document.body.classList.add('xprn');setTimeout(()=>{window.print();document.body.classList.remove('xprn')},50)};
   const cf=$('#xCfg');if(cf)cf.onclick=()=>{
@@ -1320,6 +1321,45 @@ function scBind(bnames,redo){
       saveCfg();indexBases();redo();
       $('#scMsg').innerHTML='<span style="color:var(--ok)">Alcance cargado para '+Object.keys(nw).length+' campaña(s).</span>'+(bad.size?' <span class="pill p-warn">No reconocidas: '+[...bad].map(esc).join(', ')+'</span>':'')}
     catch(x){msg.innerHTML='<span style="color:var(--bad)">No pude leer el archivo: '+esc(x.message)+'</span>'}}}
+
+/* ---------- cambio manual a varios locales de una cadena (resumen gerencial) ---------- */
+function grpDialog(gi){
+  const g=S.exg[gi];if(!g||!canEdit())return;const res=S.edRes[g.k];if(!res)return;const B=res.B;
+  const cols=S.edCols.filter(c=>c.k===g.k&&c.kind==='field'&&!c.hidden&&/^(sino|numero)$/.test(c.c.type));
+  if(!cols.length){alert('Esta campaña no tiene datos SI/NO o numéricos para modificar.');return}
+  const win=S.edWin;let dflt=todayStr();if(win){const t=dayOf(dflt);if(t<win.from||t>win.to)dflt=dstr(Math.min(win.to,dayOf(todayStr())))}
+  const who=(()=>{try{return localStorage.getItem('rpt_by_name')||''}catch(e){return''}})();
+  const adm=S.role==='admin';let ci=0;const sel=new Set(g.rr.map(r=>r.pid));let q='',only=false;
+  const cur=(r,col)=>{const p=r.per[g.k],c=p&&p.cells[col.j];if(!c||c.val==null)return null;return col.c.type==='sino'?(c.val===1?'SI':c.val===0?'NO':String(c.val)):fmt(c.val)};
+  const draw=()=>{const col=cols[ci],t=col.c.type;
+    $('#gdVal').innerHTML=t==='sino'?'<select id="gdV"><option value="">— elige —</option><option>SI</option><option>NO</option></select>':'<input id="gdV" type="number" step="any" style="width:130px" placeholder="número">';
+    let rs=g.rr.filter(r=>!q||norm(r.name+' '+(r.m.code||'')).includes(norm(q)));
+    if(only)rs=rs.filter(r=>{const v=cur(r,col);return v==null||v==='NO'||v==='0'});
+    $('#gdL').innerHTML=rs.map(r=>{const v=cur(r,col),c=r.per[g.k].cells[col.j];return`<tr><td><input type="checkbox" data-p="${esc(r.pid)}" ${sel.has(r.pid)?'checked':''}></td><td>${esc(r.name)}<div class="small mut">${esc(r.m.code||'')}</div></td><td class="num"${adm&&c&&c.man?' style="background:#fff1a8"':''}>${v==null?'<span class="mut">sin dato</span>':esc(v)}</td></tr>`}).join('')||'<tr><td colspan="3" class="mut">Sin locales con ese filtro</td></tr>';
+    $('#gdL').querySelectorAll('input').forEach(i=>i.onchange=()=>{i.checked?sel.add(i.dataset.p):sel.delete(i.dataset.p);$('#gdN').textContent=sel.size});
+    $('#gdN').textContent=sel.size};
+  $('#dlgT').textContent='Cambiar un dato · '+g.cad;
+  $('#dlgB').innerHTML=`<div class="small mut" style="margin-bottom:8px">Campaña <b>${esc(bname(B.name))}</b> · ${esc(g.reg||'')} · ${g.rr.length} locales. El cambio aplica solo al resumen gerencial.</div>
+   <div class="row"><label>Dato a modificar<select id="gdC">${cols.map((c,i)=>`<option value="${i}">${esc(c.label)} (${c.c.type==='sino'?'SI/NO':'número'})</option>`).join('')}</select></label><label>Nuevo valor<span id="gdVal"></span></label></div>
+   <div class="row" style="margin-top:6px"><label>Buscar local<input type="text" id="gdQ" style="width:170px"></label><label style="flex-direction:row;align-items:center;gap:5px;color:var(--ink)"><input type="checkbox" id="gdO">Solo NO / sin dato</label><button class="lnk" id="gdAll">Marcar visibles</button><button class="lnk" id="gdNone">Ninguno</button><span class="small mut"><b id="gdN">0</b> locales marcados</span></div>
+   <div class="scroll" style="max-height:34vh;margin:6px 0"><table class="small"><tr><th></th><th>Local</th><th class="num">Valor actual</th></tr><tbody id="gdL"></tbody></table></div>
+   <div class="row"><label>Fecha a la que aplica<input type="date" id="gdD" value="${dflt}" ${win?`min="${dstr(win.from)}" max="${dstr(win.to)}"`:''}></label><label>Registrado por<input type="text" id="gdBy" value="${esc(who)}" maxlength="60" style="width:140px"></label></div>
+   <label style="display:block;margin-top:8px">Observación<textarea id="gdO2" maxlength="1000" rows="2" style="width:100%" placeholder="Motivo del ajuste"></textarea></label><div class="small" id="gdE" style="color:var(--bad)"></div>`;
+  $('#dlgF').innerHTML='<button class="b" onclick="dlg.close()">Cancelar</button><button class="b pri" id="gdOk">Aplicar a los marcados</button>';
+  draw();
+  $('#gdC').onchange=e=>{ci=+e.target.value;draw()};$('#gdQ').oninput=e=>{q=e.target.value;draw()};$('#gdO').onchange=e=>{only=e.target.checked;draw()};
+  $('#gdAll').onclick=()=>{$('#gdL').querySelectorAll('input').forEach(i=>{i.checked=true;sel.add(i.dataset.p)});$('#gdN').textContent=sel.size};
+  $('#gdNone').onclick=()=>{sel.clear();draw()};
+  $('#gdOk').onclick=async()=>{const col=cols[ci],v=$('#gdV').value.trim(),dt=$('#gdD').value,by=$('#gdBy').value.trim(),obs=$('#gdO2').value.trim();
+    if(!v){$('#gdE').textContent='Elige o escribe el nuevo valor.';return}if(!dt){$('#gdE').textContent='Indica la fecha a la que aplica.';return}
+    const pids=g.rr.filter(r=>sel.has(r.pid)).map(r=>r.pid);if(!pids.length){$('#gdE').textContent='Marca al menos un local.';return}
+    if(!confirm(`¿Poner “${v}” en “${col.label}” para ${pids.length} locales?`))return;
+    try{localStorage.setItem('rpt_by_name',by)}catch(e){}
+    const d=dayOf(dt);$('#gdOk').disabled=true;
+    try{const out=await sb('rpt_manual',{method:'POST',headers:{Prefer:'return=representation'},body:JSON.stringify(pids.map(pid=>({base:B.name,pid,uid:'G::'+col.f.uid,val:v,obs:obs||null,dt,rids:(B.byPid.get(pid)||[]).filter(x=>Math.floor(x.ts/DAY)*DAY===d).map(x=>String(x.id)),by_name:by||null})))});
+      (out||[]).forEach(x=>{S.manual.set(x.id,x);if(!S.manAt||x.updated_at>S.manAt)S.manAt=x.updated_at});dlg.close();renderT4();renderT8()}
+    catch(e){$('#gdOk').disabled=false;$('#gdE').textContent='No se pudo guardar: '+sbMsg(e)}};
+  dlg.showModal()}
 /* ---------- 7 · publicar y accesos (solo admin) ---------- */
 const chunkRows=(rows)=>{const out=[];let cur=[],sz=0;for(const r of rows){let x=r.length;while(x>0&&(r[x-1]===null||r[x-1]===''||r[x-1]===undefined))x--;const rr=r.slice(0,x);const l=JSON.stringify(rr).length;if(cur.length&&(sz+l>900000||cur.length>=1500)){out.push(cur);cur=[];sz=0}cur.push(rr);sz+=l}if(cur.length)out.push(cur);return out.length?out:[[]]};
 async function upsertCfg(key,value){await sb('rpt_config?on_conflict=key',{method:'POST',headers:{Prefer:'resolution=merge-duplicates,return=minimal'},body:JSON.stringify({key,value,updated_at:new Date().toISOString()})})}
