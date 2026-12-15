@@ -97,6 +97,7 @@ th[data-sort]{cursor:pointer}th[data-sort]:hover{background:#e3eeee}details.lk s
 .gm #rAdv,.gm #rCalc,.gm #rCsv,.gm #rXls,.gm label:has([data-v]),.gm label:has(#rSortK),.gm .seg:has(#rSortA),.gm label:has(#rBad),.gm #fClear{display:none!important}
 .ms{min-width:140px;max-width:240px;text-align:left;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.ms.on{background:var(--acc2);border-color:var(--acc);color:var(--acc)}
 .mpl{max-height:46vh;overflow:auto;display:grid;grid-template-columns:repeat(auto-fill,minmax(210px,1fr));gap:4px}.mpi{display:flex;align-items:center;gap:7px;padding:6px 8px;border:1px solid var(--line,#dde2e8);border-radius:8px;cursor:pointer;color:var(--ink)}.mpi.on{background:var(--acc2);border-color:var(--acc)}.mpi span{flex:1}.mpi small{color:var(--mut)}.mpc{cursor:pointer}
+.cmp{display:block;font-size:10.5px;font-weight:500;color:var(--mut);white-space:nowrap}.cmp .up,.cmp b.up{color:#1b7f46}.cmp b.dn{color:#c0392b}
 .xwrap{padding:12px}.xnav{gap:6px;margin-bottom:10px}.xnav .b.on{background:var(--acc);color:#fff}
 .xpage{display:none}.xpage.on{display:block}
 .xsec{margin-bottom:18px;break-inside:avoid}.xhd{color:#fff;border-radius:8px;padding:10px 14px;display:flex;flex-wrap:wrap;gap:4px 14px;align-items:baseline;margin-bottom:10px}
@@ -541,6 +542,7 @@ function windowRecs(recs,mode,win){
   return mode==='cum'?recs.filter(r=>r.ts<=win.to):recs.filter(r=>r.ts>=win.from&&r.ts<=win.to);
 }
 
+const cmpTrend=(d,pp)=>Math.abs(d)<0.005?' <b>=</b>':d>0?` <b class="up">▲ +${fmt(d)}${pp?' pp':''}</b>`:` <b class="dn">▼ −${fmt(-d)}${pp?' pp':''}</b>`;
 const cadArr=v=>Array.isArray(v)?v:v?[v]:[];
 function compute(B,opt){
   const fields=showFields(B).map(f=>({f,c:fieldCfg(f)}));
@@ -1209,11 +1211,13 @@ function advDialog(){
 const XPAL=['#1f4e79','#0f766e','#7a3e9d','#b45309','#9f1239','#2f6f3e'];
 function execCfg(bn){S.cfg.exec=S.cfg.exec||{};return S.cfg.exec[bn]||{}}
 function execView(C){
-  const {R,results,rows,cols,rv,multi}=C;
+  const {R,results,rows,cols,rv,multi,U0,CMP,prevLabel}=C;
+  const pv=rr=>CMP?rr.map(r=>U0.get(r.pid)).filter(Boolean):[];
+  const dlt=(a,b,pp)=>CMP?`<small class="cmp">ant. ${b==null?'–':fmt(b)+(pp?'%':'')}${b==null?'':cmpTrend(a-b,pp)}</small>`:'';
   const P=[['res','Por regional'],['cad','Detalle'],['evi','Evidencias']];S.exg=[];
   R.xp=R.xp||'res';
-  const bar=(lbl,a,b,col)=>{const p=b?100*a/b:0;return`<div class="xbar"><div class="xl"><span>${esc(lbl)}</span><b>${fmt(a)}/${fmt(b)}</b></div><div class="xt"><i style="width:${Math.min(100,p)}%;background:${col}"></i></div><div class="xp">${fmt(p)}%</div></div>`};
-  const tile=(l,v)=>`<div class="xtile"><b>${v}</b><span>${esc(l)}</span></div>`;
+  const bar=(lbl,a,b,col,a0)=>{const p=b?100*a/b:0,p0=b?100*a0/b:0;return`<div class="xbar"><div class="xl"><span>${esc(lbl)}${CMP?dlt(p,p0,true):''}</span><b>${fmt(a)}/${fmt(b)}</b></div><div class="xt"><i style="width:${Math.min(100,p)}%;background:${col}"></i></div><div class="xp">${fmt(p)}%</div></div>`};
+  const tile=(l,v,sub)=>`<div class="xtile"><b>${v}</b><span>${esc(l)}</span>${sub||''}</div>`;
   const pg={res:'',cad:'',evi:''};
   results.forEach((x,k)=>{
     const bn=x.B.name,col=XPAL[k%XPAL.length],cf=execCfg(bn);
@@ -1226,10 +1230,10 @@ function execView(C){
     const si=(rr,c)=>rr.filter(r=>rv(r,c).raw===1).length;
     const block=rr=>{
       let t='';
-      pickB.forEach(c=>t+=bar(c.label,si(rr,c),rr.length,col));
-      const tot=pickB.reduce((a,c)=>a+si(rr,c),0),den=pickB.length*rr.length,pc=den?100*tot/den:0;
-      const big=pickB.length?`<div class="xbig" style="border-color:${col}"><b style="color:${col}">${fmt(pc)}%</b><span>Cumplimiento de implementación<br><small>${fmt(tot)} de ${fmt(den)} verificaciones</small></span></div>`:'';
-      const tl=pickT.length?`<div class="xtiles">${pickT.map(c=>tile(c.label,fmt(sum(rr,c)))).join('')}${tile('PDV con encuesta',fmt(rr.filter(r=>r.per[k].nrec>0).length)+'/'+fmt(rr.length))}</div>`:`<div class="xtiles">${tile('PDV con encuesta',fmt(rr.filter(r=>r.per[k].nrec>0).length)+'/'+fmt(rr.length))}</div>`;
+      const pp=pv(rr);pickB.forEach(c=>t+=bar(c.label,si(rr,c),rr.length,col,si(pp,c)));
+      const tot=pickB.reduce((a,c)=>a+si(rr,c),0),den=pickB.length*rr.length,pc=den?100*tot/den:0,tot0=pickB.reduce((a,c)=>a+si(pp,c),0),pc0=den?100*tot0/den:0;
+      const big=pickB.length?`<div class="xbig" style="border-color:${col}"><b style="color:${col}">${fmt(pc)}%</b><span>Cumplimiento de implementación<br><small>${fmt(tot)} de ${fmt(den)} verificaciones</small>${CMP?'<br>'+dlt(pc,pc0,true):''}</span></div>`:'';
+      const tl=pickT.length?`<div class="xtiles">${pickT.map(c=>tile(c.label,fmt(sum(rr,c)),CMP?dlt(sum(rr,c),sum(pp,c),false):'')).join('')}${tile('PDV con encuesta',fmt(rr.filter(r=>r.per[k].nrec>0).length)+'/'+fmt(rr.length))}</div>`:`<div class="xtiles">${tile('PDV con encuesta',fmt(rr.filter(r=>r.per[k].nrec>0).length)+'/'+fmt(rr.length))}</div>`;
       return t+big+tl};
     const regs=[...new Set(rs.map(r=>r.reg||'Sin regional'))].sort();
     pg.res+=`<div class="xsec"><div class="xhd" style="background:${col}"><b>${esc(bname(bn))}</b><span>${fmt(rs.length)} PDV aplicables</span><small>Seguimiento de implementación · por regional y total nacional</small></div>
@@ -1238,7 +1242,7 @@ function execView(C){
     // por cadena
     const hc=pickB.concat(pickT),byL=R.xg==='loc';
     const mk=(rr,c)=>S.role==='admin'&&rr.length===1&&(()=>{const q=rv(rr[0],c).cell;return q&&q.man})()?' style="background:#fff1a8"':'';
-    const cell=(rr,c)=>{if(pickB.includes(c)){const a=si(rr,c),p=rr.length?100*a/rr.length:0;return`<td class="num"${mk(rr,c)}><span class="xdot" style="background:${p>=80?'#2f9e5b':p>=50?'#e0a800':p>=20?'#e8741f':'#d13b3b'}"></span>${fmt(a)} · ${fmt(p)}%</td>`}return`<td class="num"${mk(rr,c)}>${fmt(sum(rr,c))}</td>`};
+    const cell=(rr,c)=>{const pp=pv(rr);if(pickB.includes(c)){const a=si(rr,c),p=rr.length?100*a/rr.length:0,a0=si(pp,c),p0=rr.length?100*a0/rr.length:0;return`<td class="num"${mk(rr,c)}><span class="xdot" style="background:${p>=80?'#2f9e5b':p>=50?'#e0a800':p>=20?'#e8741f':'#d13b3b'}"></span>${fmt(a)} · ${fmt(p)}%${CMP?dlt(p,p0,true):''}</td>`}return`<td class="num"${mk(rr,c)}>${fmt(sum(rr,c))}${CMP?dlt(sum(rr,c),sum(pp,c),false):''}</td>`};
     const trow=(lbl,rr,cls,ei,kd)=>`<tr class="${cls||''}${ei!=null?' xed':''}"${ei!=null?` data-${kd||'exr'}="${ei}" title="${kd==='exg'?'Clic para cambiar un dato en varios locales de esta cadena':'Clic para registrar un valor manual'} (solo resumen gerencial)"`:''}><td>${esc(lbl)}</td><td class="num">${fmt(rr.length)}</td><td class="num">${fmt(rr.filter(r=>r.per[k].nrec>0).length)}</td>${hc.map(c=>cell(rr,c)).join('')}</tr>`;
     const grp=(rr,g)=>byL?rr.slice().sort((a,b)=>(a.cad||'').localeCompare(b.cad||'')||a.name.localeCompare(b.name)).map(r=>trow(r.name+(r.cad?' · '+r.cad:''),[r],'',canEdit()?S.edits.push({r,k,uid:null})-1:null)).join(''):[...new Set(rr.map(r=>r.cad||'(sin cadena)'))].sort().map(g2=>{const q=rr.filter(r=>(r.cad||'(sin cadena)')===g2);return trow(g2,q,'',canEdit()?S.exg.push({k,rr:q,cad:g2,reg:g})-1:null,'exg')}).join('');
     pg.cad+=`<div class="xsec"><div class="xhd" style="background:${col}"><b>${esc(bname(bn))}</b><span>Resultado por regional · ${byL?'detalle por local':'detalle por cadena'}</span></div><div class="scroll"><table class="xtb"><thead><tr><th>${byL?'Local':'Cadena'}</th><th class="num">PDV</th><th class="num">Con encuesta</th>${hc.map(c=>`<th class="num">${esc(String(c.label).slice(0,28))}</th>`).join('')}</tr></thead><tbody>${
@@ -1249,7 +1253,7 @@ function execView(C){
     pg.evi+=`<div class="xsec"><div class="xhd" style="background:${col}"><b>${esc(bname(bn))}</b><span>Evidencias fotográficas</span></div>${ph.length?`<div class="xph2">${ph.map(({r,q})=>`<a class="xfoto" href="${esc(q.url)}" target="_blank" rel="noopener"><img loading="lazy" src="${esc(q.url)}" alt="" onerror="this.replaceWith(Object.assign(document.createElement('span'),{className:'xno',textContent:'📷 Ver foto'}))"><span>${esc(r.name)}<small>${esc(q.label)}</small></span></a>`).join('')}</div>`:'<p class="mut">No hay fotos vinculadas en este periodo.</p>'}</div>`;
   });
   const adm=S.role==='admin';
-  return`<div class="card xwrap"><div class="row xnav no-print">${P.map(([k,l],i)=>`<button class="b ${R.xp===k?'on':''}" data-xp="${k}">Pág ${i+1} · ${l}</button>`).join('')}<span style="margin-left:auto"></span>${R.xp==='cad'?`<span class="seg"><button data-xg="cad" class="${R.xg==='loc'?'':'on'}">Por cadena</button><button data-xg="loc" class="${R.xg==='loc'?'on':''}">Por local</button></span>`:''}${adm?'<button class="b" id="xCfg">⚙ Configurar resumen</button>':''}<button class="b" id="xPrint">🖨 Imprimir / Guardar PDF</button></div>
+  return`<div class="card xwrap">${CMP?`<div class="small no-print" style="margin-bottom:6px"><span class="pill p-ok">Comparando con el periodo anterior: ${esc(prevLabel)}</span></div>`:''}<div class="row xnav no-print">${P.map(([k,l],i)=>`<button class="b ${R.xp===k?'on':''}" data-xp="${k}">Pág ${i+1} · ${l}</button>`).join('')}<span style="margin-left:auto"></span>${R.xp==='cad'?`<span class="seg"><button data-xg="cad" class="${R.xg==='loc'?'':'on'}">Por cadena</button><button data-xg="loc" class="${R.xg==='loc'?'on':''}">Por local</button></span>`:''}${adm?'<button class="b" id="xCfg">⚙ Configurar resumen</button>':''}<button class="b" id="xPrint">🖨 Imprimir / Guardar PDF</button></div>
   ${P.map(([k])=>`<div class="xpage ${R.xp===k?'on':''}" data-pg="${k}">${pg[k]}</div>`).join('')}</div>`}
 function execBind(C){
   const {R,results,cols}=C;
@@ -1694,6 +1698,14 @@ function renderT4i(GM){
   const U=new Map();
   results.forEach((x,k)=>x.res.rows.forEach(r=>{let u=U.get(r.pid);if(!u){u={pid:r.pid,m:r.m,ecm:r.ecm,name:r.name,cad:r.cad,reg:r.reg,per:new Array(results.length).fill(null)};U.set(r.pid,u)}
     if(u.cad==='(sin cadena)'&&r.cad!=='(sin cadena)')u.cad=r.cad;u.per[k]=r}));
+  let prevWin=null,prevLabel='';
+  if(win){const len=win.to-win.from+1;
+    if(R.pmode==='month'&&R.month){const [yy,mm]=R.month.split('-').map(Number);prevWin={from:Date.UTC(yy,mm-2,1),to:Date.UTC(yy,mm-1,1)-1}}
+    else prevWin={from:win.from-len,to:win.from-1};
+    prevLabel=R.pmode==='week'?wkLabel(prevWin.from):R.pmode==='month'?prevWin.from?new Date(prevWin.from).toISOString().slice(0,7):'':dstr(prevWin.from)+' → '+dstr(prevWin.to)}
+  const CMP=!!(R.cmp&&prevWin);const U0=new Map();
+  if(CMP)results.forEach((x,k)=>compute(x.B,{win:prevWin,univ:R.univ,reg:R.reg,cad:R.cad,ecm:R.ecm,amb:GM?'ger':'rep'}).rows.forEach(r=>{let u=U0.get(r.pid);if(!u){u={pid:r.pid,per:new Array(results.length).fill(null)};U0.set(r.pid,u)}u.per[k]=r}));
+  const pr0=rs=>CMP?rs.map(r=>U0.get(r.pid)).filter(Boolean):[];
   let rows=[...U.values()];
   if(R.q){const q=norm(R.q);rows=rows.filter(r=>norm(r.name).includes(q)||(r.m.code||'').includes(q))}
   const multi=results.length>1;
@@ -1743,7 +1755,7 @@ function renderT4i(GM){
   const colSums=cols.map(col=>rows.reduce((a,r)=>{const v=rv(r,col).num;return a+(v==null?0:v)},0));
   const isSino=col=>col.kind==='field'&&col.c.type==='sino';
   const showAgg=(v,col)=>v==null?'–':colAggOf(col)==='pct'?fmt(v)+'%':fmt(v);
-  const aggRows=(rs,col,i)=>{
+  const aggRows=(rs,col,i,cs)=>{
     if(PLAIN.includes(col.kind))return null;
     const mode=colAggOf(col);const inU=rs.filter(r=>r.per[col.k]);
     switch(mode){
@@ -1754,8 +1766,10 @@ function renderT4i(GM){
       case'cntOK':return inU.filter(r=>{const c=rv(r,col).cell;return c&&c.status==='ok'}).length;
       case'cntKO':return inU.filter(r=>{const c=rv(r,col).cell;return c&&c.status==='fail'}).length;
     }
-    const vals=rs.map(r=>rv(r,col).num).filter(v=>v!=null);return aggCol(mode,vals,colSums[i],isSino(col))};
-  const evalGroup=rs=>cols.map((col,i)=>aggRows(rs,col,i));
+    const vals=rs.map(r=>rv(r,col).num).filter(v=>v!=null);return aggCol(mode,vals,(cs||colSums)[i],isSino(col))};
+  const evalGroup=(rs,cs)=>cols.map((col,i)=>aggRows(rs,col,i,cs));
+  const colSums0=CMP?cols.map(col=>pr0(rows).reduce((a,r)=>{const v=rv(r,col).num;return a+(v==null?0:v)},0)):null;
+  const cmpH=(val,v0,col)=>!CMP||val==null?'':`<span class="cmp">ant. ${v0==null?'–':showAgg(v0,col)}${v0==null?'':cmpTrend(val-v0,colAggOf(col)==='pct')}</span>`;
   const calcVec=aggs=>{const v=[],t=[];cols.forEach((col,i)=>{if(col.num){v[col.num]=aggs[i]==null?NaN:aggs[i];t[col.num]=colSums[i]}});return[v,t]};
   const calcTxt=(col,v,t)=>{let x;try{x=col.fn(v,t)}catch(e){x=NaN}return{txt:fmtCalc(x,col.cc.fmt),csv:col.cc.fmt==='sino'?fmtCalc(x,'sino'):isFinite(x)?Math.round(x*100)/100:''}};
   const csvH=[],csvB=[];
@@ -1768,8 +1782,11 @@ function renderT4i(GM){
     return{txt,csv:y==null?'':Math.round(y*100)/100}};
   const cmpV=(a,b,d)=>{const na=a==null||(typeof a==='number'&&isNaN(a)),nb=b==null||(typeof b==='number'&&isNaN(b));if(na&&nb)return 0;if(na)return 1;if(nb)return -1;
     return (typeof a==='number'&&typeof b==='number'?a-b:String(a).localeCompare(String(b),'es',{numeric:true}))*d};
-  const fixedH=GV?[R.view==='ecm'?'ECM':'Cadena','Locales']:['Cadena','Local','Código','Reg.'].concat(hasRut?['ECM']:[]);
-  const fixedK=GV?['_name','_n']:['_cad','_name','_code','_reg'].concat(hasRut?['_ecm']:[]);
+  const FXH=(()=>{try{return JSON.parse(localStorage.getItem('rpt_fixhide')||'{}')}catch(e){return{}}})();
+  const fixAllH=['Cadena','Local','Código','Reg.'].concat(hasRut?['ECM']:[]),fixAllK=['_cad','_name','_code','_reg'].concat(hasRut?['_ecm']:[]);
+  const fxKeep=fixAllK.map(k=>!FXH[k]);
+  const fixedH=GV?[R.view==='ecm'?'ECM':'Cadena','Locales']:fixAllH.filter((t,i)=>fxKeep[i]);
+  const fixedK=GV?['_name','_n']:fixAllK.filter((t,i)=>fxKeep[i]);
   const sk=R.sort;const arrow=key=>sk&&sk.k===key?(sk.d>0?' ▲':' ▼'):'';
   const hasData=n=>!win||S.bases[n].recs.some(r=>r.ts>=win.from&&r.ts<=win.to);
   const chipNames=names.filter(n=>R.bases.includes(n)?!results.every(x=>x.B.name!==n)||hasData(n):hasData(n));
@@ -1787,14 +1804,17 @@ function renderT4i(GM){
     ${R.pmode==='weeks'?`<label>Hasta<select id="rWk2">${weeks.map(w=>`<option value="${w}" ${R.wk2===w?'selected':''}>${wkLabel(w)}</option>`).join('')}</select></label>`:''}
     ${R.pmode==='month'?`<label>Mes<select id="rMonth">${months.map(m=>`<option ${R.month===m?'selected':''}>${m}</option>`).join('')}</select></label>`:''}
     ${R.pmode==='range'?`<label>Desde<input type="date" id="rD1" value="${R.d1}"></label><label>Hasta<input type="date" id="rD2" value="${R.d2}"></label>`:''}
+    <label style="flex-direction:row;align-items:center;gap:5px;color:var(--ink)" ${prevWin?'':'title="Elige un periodo distinto de “Todo”"'}><input type="checkbox" id="rCmp" ${CMP?'checked':''} ${prevWin?'':'disabled'}> Comparar con periodo anterior</label>
     <label>Universo de locales<select id="rUniv"><option value="auto" ${R.univ==='auto'?'selected':''}>Automático${anyLinks?' (asignados si hay lista)':' (los que respondieron)'}</option><option value="asig" ${R.univ==='asig'?'selected':''}>Solo asignados / participantes</option><option value="resp" ${R.univ==='resp'?'selected':''}>Los que respondieron en el periodo</option>${hasRut?`<option value="rut" ${R.univ==='rut'?'selected':''}>Locales del rutero</option>`:''}</select></label>
     ${hasRut?`<label>ECM${msBtn('rEcm',R.ecm,e=>e||'(sin ECM)')}</label>`:''}
     <label>Regional${msBtn('rReg',R.reg)}</label>
+    ${!GV&&!GM?`<label>Columnas fijas<div class="seg">${[['_code','Código'],['_reg','Reg.']].concat(hasRut?[['_ecm','ECM']]:[]).map(([k,l])=>`<button data-fx="${k}" class="${FXH[k]?'':'on'}" title="${FXH[k]?'Mostrar':'Ocultar'} ${l}">${l}</button>`).join('')}</div></label>`:''}
     ${R.view==='loc'||GM?`<label>Cadena${msBtn('rCad',R.cad)}</label><label>Buscar local<input type="text" id="rQ" value="${esc(R.q)}" style="width:160px"></label><label style="flex-direction:row;align-items:center;gap:5px;color:var(--ink)"><input type="checkbox" id="rBad" ${R.bad?'checked':''}> solo incumplimientos</label>`:''}
     <label>Ordenar por<select id="rSortK"><option value="">— orden por defecto —</option>${fixedH.map((t,i)=>`<option value="${fixedK[i]}" ${sk&&sk.k===fixedK[i]?'selected':''}>${t}</option>`).join('')}${cols.filter(c=>!c.hidden&&c.kind!=='nodata').map(c=>`<option value="${esc(c.key)}" ${sk&&sk.k===c.key?'selected':''}>${esc((multi&&c.k>=0?bname(results[c.k].B.name)+' · ':'')+String(c.label).slice(0,40))}</option>`).join('')}</select></label><div class="seg" style="align-self:flex-end"><button id="rSortA" class="${sk&&sk.d>0?'on':''}" title="Ascendente">▲ Asc</button><button id="rSortD" class="${sk&&sk.d<0?'on':''}" title="Descendente">▼ Desc</button></div>
     </div></div>
     <div class="small mut" style="margin-bottom:8px">${hiddenN.length?`<span class="pill p-warn">Sin datos en este periodo, ocultas: ${hiddenN.map(esc).join(', ')}</span> `:''}${X.any?rows.length+' de '+nAll:rows.length} locales · ${esc(plabel)} · qué columnas se ven y su orden se define en “Campos y reglas”</div>`;
   h+=fchips;
+  if(CMP)h+=`<div class="small" style="margin:-2px 0 8px"><span class="pill p-ok">Comparando con el periodo anterior: ${esc(prevLabel)}</span> <span class="mut">(los mismos locales; ▲▼ = cambio frente al anterior)</span></div>`;
   // ---- cabecera
   const sortTh=(html,key)=>html.replace(/^<th/,`<th data-sort="${esc(key)}" title="Clic para ordenar ▲▼"`).replace(/<\/th>$/,()=>arrow(key)+fbtn(key)+'</th>');
   const thOf0=col=>{
@@ -1844,8 +1864,11 @@ function renderT4i(GM){
       else if(cf.type==='numero'){txt=colAggOf(col)==='pct'&&colSums[i]?fmt(100*raw/colSums[i])+'%':fmt(raw)}
       else txt=esc(String(raw).slice(0,24));
       const cls=raw==null?'c-na':c.status==='ok'?'c-ok':c.status==='fail'?'c-bad':'c-none';
-      return`<td class="cc${canEdit()?' ed-c':''}${c.man?' man-c':''}"${bl(col)} data-ti="${addTip(tipLocal(r,col,c,txt))}" data-ed="${addEd(r,col)}"><span class="cell ${cls}">${c.man?'✎ ':''}${txt}</span>${c.photo?`<a class="ph" href="${esc(c.photo)}" target="_blank" rel="noopener" title="Ver foto">📷</a>`:''}</td>`}
-    return`<td class="num"${bl(col)}>${raw==null?'–':fmt(raw)}</td>`};
+      let cm='';if(CMP){const r0=U0.get(r.pid),q0=r0?rv(r0,col):null,raw0=q0?q0.raw:null;const t0=raw0==null?'–':cf.type==='sino'?(raw0===1?'SI':raw0===0?'NO':fmt(raw0*100)+'%'):cf.type==='numero'?fmt(raw0):esc(String(raw0).slice(0,24));
+        cm=`<span class="cmp">ant. ${t0}${typeof raw==='number'&&typeof raw0==='number'?cmpTrend(raw-raw0,false):''}</span>`}
+      return`<td class="cc${canEdit()?' ed-c':''}${c.man?' man-c':''}"${bl(col)} data-ti="${addTip(tipLocal(r,col,c,txt))}" data-ed="${addEd(r,col)}"><span class="cell ${cls}">${c.man?'✎ ':''}${txt}</span>${cm}${c.photo?`<a class="ph" href="${esc(c.photo)}" target="_blank" rel="noopener" title="Ver foto">📷</a>`:''}</td>`}
+    {let cm='';if(CMP){const r0=U0.get(r.pid),raw0=r0?rv(r0,col).raw:null;cm=`<span class="cmp">ant. ${raw0==null?'–':fmt(raw0)}${typeof raw==='number'&&typeof raw0==='number'?cmpTrend(raw-raw0,false):''}</span>`}
+    return`<td class="num"${bl(col)}>${raw==null?'–':fmt(raw)}${cm}</td>`}};
   const txtOf=(r,col)=>{const p=r.per[col.k];if(!p)return'';const {raw}=rv(r,col);if(raw==null)return'';if(col.kind==='field'&&col.c.type==='sino')return raw===1?'SI':'NO';return String(raw)};
   let body='';
   if(GV){
@@ -1858,7 +1881,7 @@ function renderT4i(GM){
       const vals=new Map(list.map(([n,rs])=>[n,gv(n,rs)]));
       list.sort((a,b)=>cmpV(vals.get(a[0]),vals.get(b[0]),sk.d))}
     const line=(name,rs,tot)=>{
-      const aggs=evalGroup(rs);const [v,t]=calcVec(aggs);
+      const aggs=evalGroup(rs);const [v,t]=calcVec(aggs);const aggs0=CMP?evalGroup(pr0(rs),colSums0):null;
       let tr=`<tr ${tot?'class="sumrow" style="font-weight:650"':''}><td class="stk">${tot?name:`<button class="lnk" data-cad="${esc(name)}">${esc(name)}</button>`}</td><td class="num">${rs.length}</td>`;
       const csv=[name,rs.length];
       cols.forEach((col,i)=>{
@@ -1875,7 +1898,7 @@ function renderT4i(GM){
           if(col.c.rules.length)tt+=`<div class="tt-r ${fails.length?'bad':'ok'}">Reglas: cumplen ${oks} · no cumplen ${fails.length}</div>`;
           if(fails.length)tt+=`<div class="tt-l"><b>No cumplen:</b> ${fails.slice(0,10).map(esc).join(', ')}${fails.length>10?' …':''}</div>`;
           ti=` data-ti="${addTip(tt)}"`}
-        tr+=`<td class="num"${bl(col)}${ti}><span class="cell ${cls}">${showAgg(val,col)}</span></td>`;csv.push(val==null?'':Math.round(val*100)/100);
+        tr+=`<td class="num"${bl(col)}${ti}><span class="cell ${cls}">${showAgg(val,col)}</span>${aggs0?cmpH(val,aggs0[i],col):''}</td>`;csv.push(val==null?'':Math.round(val*100)/100);
       });
       csvB.push(csv);return tr+'</tr>'};
     list.forEach(([n,rs])=>body+=line(n,rs));body+=line('TOTAL',rows,true);
@@ -1898,8 +1921,9 @@ function renderT4i(GM){
         tr+=`<td class="${col.kind==='field'?'cc':'num'}"${bl(col)}><span class="cell">${showAgg(aggs[i],col)}</span></td>`;csv.push(aggs[i]==null?'':Math.round(aggs[i]*100)/100)});
       body+=tr+'</tr>';csvB.push(csv)}
     const localRow=(r,html)=>{
-      let tr=html?`<tr><td>${esc(r.cad)}</td><td class="stk">${esc(r.name)}</td><td class="mut">${esc(r.m.code||'')}</td><td>${esc(r.reg)}</td>${hasRut?`<td>${esc(r.ecm)}</td>`:''}`:'';
-      const csv=[r.cad,r.name,r.m.code||'',r.reg].concat(hasRut?[r.ecm]:[]);const v=[],t=[];
+      const fxv=[[esc(r.cad),''],[esc(r.name),' class="stk"'],[esc(r.m.code||''),' class="mut"'],[esc(r.reg),''],[esc(r.ecm),'']];
+      let tr=html?`<tr>${fixAllK.map((k,i)=>fxKeep[i]?`<td${fxv[i][1]}>${fxv[i][0]}</td>`:'').join('')}`:'';
+      const csv=[r.cad,r.name,r.m.code||'',r.reg,r.ecm].slice(0,fixAllK.length).filter((x,i)=>fxKeep[i]);const v=[],t=[];
       cols.forEach((col,i)=>{if(col.num){const n=rv(r,col).num;v[col.num]=n==null?NaN:n;t[col.num]=colSums[i]}});
       const blankK=new Set();r.per.forEach((p,k)=>{if(p&&p.nrec>0&&!p.nman&&p.cells.length&&p.cells.every(c=>c.val==null))blankK.add(k)});
       let run=null;const flush=()=>{if(run&&html)tr+=`<td colspan="${run.n}" class="mut${canEdit()?' ed-c':''}" data-ed="${addEd(r,run.first)}" ${canEdit()?'title="Clic para registrar un valor manual"':''} style="text-align:center;font-style:italic;background:${run.lab==='No tiene encuesta'?'#fbf3f3':'#f1f3f6'}${multi&&run.first.first?';border-left:2px solid var(--acc2)':''}">${run.lab}</td>`;run=null};
@@ -1917,7 +1941,7 @@ function renderT4i(GM){
     rr.slice(0,800).forEach(r=>body+=localRow(r,true));
     if(rr.length>800){body+=`<tr><td colspan="30" class="mut">Mostrando 800 de ${rr.length} locales. Usa los filtros o exporta CSV (incluye todos).</td></tr>`;rr.slice(800).forEach(r=>localRow(r,false))}
   }
-  const XC={R,results,rows,cols,rv,multi,re:()=>rerender()};
+  const XC={R,results,rows,cols,rv,multi,U0,CMP,prevLabel,re:()=>rerender()};
   if(GM)h+='</div>'+execView(XC);else
   h+=`<div class="scroll"><table id="rtab"><thead>${thead}</thead><tbody>${body}</tbody></table></div></div>`;
   $(BODY).innerHTML=h;
@@ -1927,6 +1951,8 @@ function renderT4i(GM){
   if(GM)execBind(XC);
   $('#rBases').querySelectorAll('input').forEach(i=>i.onchange=()=>{const sel=[...$('#rBases').querySelectorAll('input:checked')].map(x=>x.value);if(!sel.length){i.checked=true;return}R.bases=sel;R.wk=null;R.wk2=null;R.month=null;R.d1=null;R.d2=null;R.cad='';re()});
   $(BODY).querySelectorAll('[data-v]').forEach(b=>b.onclick=()=>{const v=b.dataset.v;if(v!=='loc'){R.cad=[];if(R.dEcm){R.ecm=[];R.dEcm=false}}R.view=v;re()});
+  $(BODY).querySelectorAll('[data-fx]').forEach(b=>b.onclick=()=>{const o=Object.assign({},FXH);o[b.dataset.fx]=!o[b.dataset.fx];try{localStorage.setItem('rpt_fixhide',JSON.stringify(o))}catch(e){}re()});
+  $('#rCmp').onchange=e=>{R.cmp=e.target.checked;re()};
   $('#rPm').onchange=e=>{R.pmode=e.target.value;re()};
   if($('#rWk'))$('#rWk').onchange=e=>{R.wk=+e.target.value;re()};
   if($('#rWk2'))$('#rWk2').onchange=e=>{R.wk2=+e.target.value;re()};
