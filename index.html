@@ -105,7 +105,7 @@ th[data-sort]{cursor:pointer}th[data-sort]:hover{background:#e3eeee}details.lk s
 .xbig{display:flex;align-items:center;gap:14px;border:2px solid;border-radius:10px;padding:10px 14px;margin:10px 0}.xbig b{font-size:30px}.xbig span{font-size:13px}
 .xtiles{display:flex;flex-wrap:wrap;gap:8px;margin-top:8px}.xtile{flex:1 1 110px;background:#f4f6f9;border-radius:8px;padding:8px 10px;text-align:center}.xtile b{display:block;font-size:20px}.xtile span{font-size:11px;color:var(--mut)}
 .xreg{display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:12px}.xpan{border:1px solid var(--line,#dde2e8);border-radius:10px;padding:10px}.xph{font-weight:700;border-bottom:2px solid;padding-bottom:4px;margin-bottom:6px}.xph small{font-weight:400;color:var(--mut)}
-.xtb{border-collapse:collapse;width:100%;font-size:12.5px}.xtb th,.xtb td{border-bottom:1px solid #e3e7ec;padding:5px 8px;text-align:left}.xtb th.num,.xtb td.num{text-align:right}.xtb .xreg1 td{background:#e8eef5;font-weight:700}.xtb .xsub td{font-weight:700;background:#f4f6f9;border-bottom:2px solid #c9d2dc}.xtb .xtot td{font-weight:700;background:#f4f6f9}
+.xtb{border-collapse:collapse;width:100%;font-size:12.5px}.xtb th,.xtb td{border-bottom:1px solid #e3e7ec;padding:5px 8px;text-align:left}.xtb th.num,.xtb td.num{text-align:right}.xtb tr.xed{cursor:pointer}.xtb tr.xed:hover td{background:#eef6ff}.xtb .xreg1 td{background:#e8eef5;font-weight:700}.xtb .xsub td{font-weight:700;background:#f4f6f9;border-bottom:2px solid #c9d2dc}.xtb .xtot td{font-weight:700;background:#f4f6f9}
 .xdot{display:inline-block;width:9px;height:9px;border-radius:50%;margin:0 4px 0 8px;vertical-align:middle}.xtb .xdot{margin-left:0}
 .xph2{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:10px}.xfoto{display:block;text-decoration:none;color:var(--ink);font-size:11px}.xfoto img{width:100%;height:120px;object-fit:cover;border-radius:6px;background:#eef1f5}.xfoto span{display:block;margin-top:3px}.xfoto small{display:block;color:var(--mut)}.xno{display:flex!important;height:120px;align-items:center;justify-content:center;background:#eef1f5;border-radius:6px}
 @media(max-width:760px){.xbar{grid-template-columns:1fr 60px}.xbar .xt{grid-column:1/-1;grid-row:2}.xbar .xp{grid-row:1;grid-column:2}}
@@ -548,7 +548,7 @@ function compute(B,opt){
   const useAsg=opt.univ==='asig'||(opt.univ==='auto'&&links.length>0);
   const respKeys=()=>opt.win?[...B.byPid].filter(([,rs])=>rs.some(r=>r.ts>=opt.win.from&&r.ts<=opt.win.to)).map(x=>x[0]):B.byPid.keys();
   const pids=new Set(opt.univ==='rut'?S.rut.rows.map(r=>r.code):useAsg?asgMap.keys():respKeys());
-  const out=[];const manB=manualIndex(B.name);
+  const out=[];const manB=manualIndex(B.name,opt.amb);
   const linked={};fields.forEach(({f})=>{linked[f.uid]=B.fields.filter(g=>!mem(f).some(m=>m.uid===g.uid)&&mem(f).some(m=>linkArr(fieldCfg(g).photo).includes(m.uid))).map(g=>({g,c:fieldCfg(g)}))});
   const sc=(S.cfg.scope||{})[B.name],scC=sc&&sc.cads&&sc.cads.length?new Set(sc.cads.map(norm)):null,scP=sc&&sc.pids&&sc.pids.length?new Set(sc.pids):null;
   if(scP&&opt.univ!=='resp')scP.forEach(p=>pids.add(p));
@@ -969,9 +969,10 @@ async function loadManual(){
   for(;;){const pg=await sb('rpt_manual?select=*&deleted=eq.false&order=id&limit=1000&offset='+off);pg.forEach(x=>{m.set(x.id,x);if(!at||x.updated_at>at)at=x.updated_at});if(pg.length<1000)break;off+=1000}
   S.manual=m;if(!S.manAt||(at&&at>S.manAt))S.manAt=at||new Date(0).toISOString();
 }
-function manualIndex(base){
+const manAmb=e=>String(e.uid).startsWith('G::')?'ger':'rep',manUid=e=>String(e.uid).replace(/^G::/,'');
+function manualIndex(base,amb){amb=amb||'rep';
   const ix=new Map();
-  for(const e of S.manual.values()){if(e.base!==base||e.deleted)continue;const k=e.pid+'|'+e.uid;if(!ix.has(k))ix.set(k,[]);ix.get(k).push(e)}
+  for(const e of S.manual.values()){if(e.base!==base||e.deleted||manAmb(e)!==amb)continue;const k=e.pid+'|'+manUid(e);if(!ix.has(k))ix.set(k,[]);ix.get(k).push(e)}
   for(const l of ix.values())l.sort((a,b)=>b.dt.localeCompare(a.dt)||b.id-a.id);
   return ix;
 }
@@ -990,13 +991,13 @@ function manualDialog(i){
   const ed=S.edits[i];if(!ed)return;const res=S.edRes[ed.k];if(!res)return;const B=res.B,r=ed.r,p=r.per[ed.k];
   const cols=S.edCols.filter(c=>c.k===ed.k&&c.kind==='field'&&!c.hidden&&!/^(foto|vacio)$/.test(c.c.type));
   if(!cols.length)return;
-  const win=S.edWin,ro=!canEdit();
+  const win=S.edWin,ro=!canEdit(),hideMan=S.edAmb==='ger'&&S.role!=='admin';
   let dflt=todayStr();if(win){const t=dayOf(dflt);if(t<win.from||t>win.to)dflt=dstr(Math.min(win.to,dayOf(todayStr())))}
   const who=(()=>{try{return localStorage.getItem('rpt_by_name')||''}catch(e){return''}})();
   const rowsH=cols.map(col=>{const c=p?p.cells[col.j]:null;const t=col.c.type;
     const inp=t==='sino'?`<select data-mu="${esc(col.f.uid)}"><option value="">— sin cambio —</option><option>SI</option><option>NO</option></select>`
       :`<input data-mu="${esc(col.f.uid)}" type="${t==='numero'?'number':'text'}" step="any" placeholder="sin cambio" style="width:110px">`;
-    return`<tr${col.f.uid===ed.uid?' style="background:#eef6ff"':''}><td>${esc(col.label)}</td><td class="num">${c?manTxt(c.sval,t):'–'}</td><td class="num"${c&&c.man?' style="background:#fff1a8"':''}>${c&&c.man?esc(c.man.val??'')+`<div class="small mut">${esc(c.man.dt)}${c.man.by_name?' · '+esc(c.man.by_name):''}</div>`:''}</td><td>${ro?'':inp}</td></tr>`}).join('');
+    return`<tr${col.f.uid===ed.uid?' style="background:#eef6ff"':''}><td>${esc(col.label)}</td><td class="num">${c?manTxt(c.sval,t):'–'}</td><td class="num"${c&&c.man&&!hideMan?' style="background:#fff1a8"':''}>${c&&c.man&&!hideMan?esc(c.man.val??'')+`<div class="small mut">${esc(c.man.dt)}${c.man.by_name?' · '+esc(c.man.by_name):''}</div>`:''}</td><td>${ro?'':inp}</td></tr>`}).join('');
   $('#dlgT').textContent=(ro?'Detalle · ':'Registrar valor manual · ')+r.name;
   $('#dlgB').innerHTML=`<div class="small mut" style="margin-bottom:8px">${esc(r.m.code||'')} · ${esc(r.cad)} · campaña <b>${esc(bname(B.name))}</b></div>
    <table class="small"><tr><th>Columna</th><th>Encuesta</th><th>Manual vigente</th>${ro?'':'<th>Nuevo valor</th>'}</tr>${rowsH}</table>
@@ -1012,13 +1013,13 @@ function manualDialog(i){
     try{localStorage.setItem('rpt_by_name',by)}catch(e){}
     const d=dayOf(dt);const rids=(B.byPid.get(r.pid)||[]).filter(x=>Math.floor(x.ts/DAY)*DAY===d).map(x=>String(x.id));
     $('#muOk').disabled=true;
-    try{const out=await sb('rpt_manual',{method:'POST',headers:{Prefer:'return=representation'},body:JSON.stringify(ch.map(c=>({base:B.name,pid:r.pid,uid:c.uid,val:c.val,obs:obs||null,dt,rids,by_name:by||null})))});
+    try{const out=await sb('rpt_manual',{method:'POST',headers:{Prefer:'return=representation'},body:JSON.stringify(ch.map(c=>({base:B.name,pid:r.pid,uid:(S.edAmb==='ger'?'G::':'')+c.uid,val:c.val,obs:obs||null,dt,rids,by_name:by||null})))});
       (out||[]).forEach(x=>{S.manual.set(x.id,x);if(!S.manAt||x.updated_at>S.manAt)S.manAt=x.updated_at});dlg.close();renderT4();renderT8()}
     catch(e){$('#muOk').disabled=false;$('#muErr').textContent='No se pudo guardar: '+(sbMsg(e))}};
   dlg.showModal();setTimeout(()=>{const x=$('#dlgB [data-mu="'+(ed.uid||'')+'"]')||$('#dlgB [data-mu]');x&&x.focus()},50);
 }
 /* pestaña admin: modificaciones manuales */
-function fieldInfo(base,uid){const B=S.bases[base];const f=B&&B.fields.find(x=>x.uid===uid);return f?{label:fieldCfg(f).label,type:fieldCfg(f).type}:{label:uid.split('|').pop(),type:'texto'}}
+function fieldInfo(base,uid){uid=String(uid).replace(/^G::/,'');const B=S.bases[base];const f=B&&B.fields.find(x=>x.uid===uid);return f?{label:fieldCfg(f).label,type:fieldCfg(f).type}:{label:uid.split('|').pop(),type:'texto'}}
 function renderT8(){
   const el=$('#t8body');if(!el)return;if(S.role!=='admin'){el.innerHTML='';return}
   const F=S.r8=S.r8||{q:'',base:'',st:''};
@@ -1033,7 +1034,7 @@ function renderT8(){
   <div class="card"><div class="row">${foldBtn('t8')}</div><div class="row" data-foldbody="t8" style="${foldStyle('t8')}"><label>Buscar<input type="text" id="m8q" value="${esc(F.q)}" placeholder="local, código, obs., persona…" style="width:220px"></label><label>Campaña<select id="m8b"><option value="">todas</option>${bases.map(b=>`<option value="${esc(b)}" ${F.base===b?'selected':''}>${esc(bname(b))}</option>`).join('')}</select></label><label>Estado<select id="m8s"><option value="">todos</option><option value="vig" ${F.st==='vig'?'selected':''}>vigentes</option><option value="rep" ${F.st==='rep'?'selected':''}>reemplazadas por encuesta</option></select></label><span style="margin-left:auto"></span><button class="b" id="m8x" ${list.length?'':'disabled'}>Exportar Excel</button></div>
   <div class="small mut" style="margin:6px 0">${list.length} registros</div>
   <div class="scroll"><table class="small"><tr><th>Registrado</th><th>Por</th><th>Campaña</th><th>Código</th><th>Local</th><th>Columna</th><th>Aplica</th><th>Valor</th><th>Observación</th><th>Estado</th><th></th></tr>
-  ${list.map(x=>`<tr><td>${f(x.e.created_at)}${x.e.updated_at!==x.e.created_at&&x.e.updated_at>x.e.created_at?'<div class="mut">edit. '+f(x.e.updated_at)+'</div>':''}</td><td>${esc(x.e.by_name||'')}<div class="mut">${esc(x.e.by_role||'')}</div></td><td>${esc(bname(x.e.base))}</td><td>${esc(x.e.pid)}</td><td>${esc(x.name)}<div class="mut">${esc(x.cad)}</div></td><td>${esc(x.fi.label)}</td><td>${esc(x.e.dt)}</td><td style="background:#fff1a8"><b>${esc(x.e.val??'')}</b></td><td style="max-width:260px">${esc(x.e.obs||'')}</td><td>${x.rep?'<span class="pill">reemplazada</span>':'<span class="pill p-warn">vigente</span>'}</td><td style="white-space:nowrap"><button class="lnk" data-me="${x.e.id}">Editar</button> · <button class="lnk" data-md="${x.e.id}" style="color:var(--bad)">Eliminar</button></td></tr>`).join('')||'<tr><td colspan="11" class="mut">No hay modificaciones manuales.</td></tr>'}</table></div></div>`;
+  ${list.map(x=>`<tr><td>${f(x.e.created_at)}${x.e.updated_at!==x.e.created_at&&x.e.updated_at>x.e.created_at?'<div class="mut">edit. '+f(x.e.updated_at)+'</div>':''}</td><td>${esc(x.e.by_name||'')}<div class="mut">${esc(x.e.by_role||'')}</div></td><td>${esc(bname(x.e.base))}${manAmb(x.e)==='ger'?'<div class="mut">Resumen gerencial</div>':''}</td><td>${esc(x.e.pid)}</td><td>${esc(x.name)}<div class="mut">${esc(x.cad)}</div></td><td>${esc(x.fi.label)}</td><td>${esc(x.e.dt)}</td><td style="background:#fff1a8"><b>${esc(x.e.val??'')}</b></td><td style="max-width:260px">${esc(x.e.obs||'')}</td><td>${x.rep?'<span class="pill">reemplazada</span>':'<span class="pill p-warn">vigente</span>'}</td><td style="white-space:nowrap"><button class="lnk" data-me="${x.e.id}">Editar</button> · <button class="lnk" data-md="${x.e.id}" style="color:var(--bad)">Eliminar</button></td></tr>`).join('')||'<tr><td colspan="11" class="mut">No hay modificaciones manuales.</td></tr>'}</table></div></div>`;
   el.insertAdjacentHTML('afterbegin',calcReqCard());bindCalcReqs(el);
   const re=()=>renderT8();
   $('#m8q').onchange=e=>{F.q=e.target.value;re()};$('#m8b').onchange=e=>{F.base=e.target.value;re()};$('#m8s').onchange=e=>{F.st=e.target.value;re()};
@@ -1234,9 +1235,10 @@ function execView(C){
       <div class="xst" style="color:${col}">Total nacional</div><div class="xpan">${block(rs)}</div></div>`;
     // por cadena
     const hc=pickB.concat(pickT),byL=R.xg==='loc';
-    const cell=(rr,c)=>{if(pickB.includes(c)){const a=si(rr,c),p=rr.length?100*a/rr.length:0;return`<td class="num"><span class="xdot" style="background:${p>=80?'#2f9e5b':p>=50?'#e0a800':p>=20?'#e8741f':'#d13b3b'}"></span>${fmt(a)} · ${fmt(p)}%</td>`}return`<td class="num">${fmt(sum(rr,c))}</td>`};
-    const trow=(lbl,rr,cls)=>`<tr class="${cls||''}"><td>${esc(lbl)}</td><td class="num">${fmt(rr.length)}</td><td class="num">${fmt(rr.filter(r=>r.per[k].nrec>0).length)}</td>${hc.map(c=>cell(rr,c)).join('')}</tr>`;
-    const grp=(rr,g)=>byL?rr.slice().sort((a,b)=>(a.cad||'').localeCompare(b.cad||'')||a.name.localeCompare(b.name)).map(r=>trow(r.name+(r.cad?' · '+r.cad:''),[r])).join(''):[...new Set(rr.map(r=>r.cad||'(sin cadena)'))].sort().map(g2=>trow(g2,rr.filter(r=>(r.cad||'(sin cadena)')===g2))).join('');
+    const mk=(rr,c)=>S.role==='admin'&&rr.length===1&&(()=>{const q=rv(rr[0],c).cell;return q&&q.man})()?' style="background:#fff1a8"':'';
+    const cell=(rr,c)=>{if(pickB.includes(c)){const a=si(rr,c),p=rr.length?100*a/rr.length:0;return`<td class="num"${mk(rr,c)}><span class="xdot" style="background:${p>=80?'#2f9e5b':p>=50?'#e0a800':p>=20?'#e8741f':'#d13b3b'}"></span>${fmt(a)} · ${fmt(p)}%</td>`}return`<td class="num"${mk(rr,c)}>${fmt(sum(rr,c))}</td>`};
+    const trow=(lbl,rr,cls,ei)=>`<tr class="${cls||''}${ei!=null?' xed':''}"${ei!=null?` data-exr="${ei}" title="Clic para registrar un valor manual (solo resumen gerencial)"`:''}><td>${esc(lbl)}</td><td class="num">${fmt(rr.length)}</td><td class="num">${fmt(rr.filter(r=>r.per[k].nrec>0).length)}</td>${hc.map(c=>cell(rr,c)).join('')}</tr>`;
+    const grp=(rr,g)=>byL?rr.slice().sort((a,b)=>(a.cad||'').localeCompare(b.cad||'')||a.name.localeCompare(b.name)).map(r=>trow(r.name+(r.cad?' · '+r.cad:''),[r],'',canEdit()?S.edits.push({r,k,uid:null})-1:null)).join(''):[...new Set(rr.map(r=>r.cad||'(sin cadena)'))].sort().map(g2=>trow(g2,rr.filter(r=>(r.cad||'(sin cadena)')===g2))).join('');
     pg.cad+=`<div class="xsec"><div class="xhd" style="background:${col}"><b>${esc(bname(bn))}</b><span>Resultado por regional · ${byL?'detalle por local':'detalle por cadena'}</span></div><div class="scroll"><table class="xtb"><thead><tr><th>${byL?'Local':'Cadena'}</th><th class="num">PDV</th><th class="num">Con encuesta</th>${hc.map(c=>`<th class="num">${esc(String(c.label).slice(0,28))}</th>`).join('')}</tr></thead><tbody>${
       regs.map(g=>{const rr=rs.filter(r=>(r.reg||'Sin regional')===g);return`<tr class="xreg1"><td colspan="${3+hc.length}">${esc(g)}</td></tr>`+grp(rr)+trow('Subtotal '+g,rr,'xsub')}).join('')}${trow('TOTAL NACIONAL',rs,'xtot')}</tbody></table></div>
       <div class="small mut" style="margin-top:6px"><span class="xdot" style="background:#2f9e5b"></span>≥80% <span class="xdot" style="background:#e0a800"></span>50–79% <span class="xdot" style="background:#e8741f"></span>20–49% <span class="xdot" style="background:#d13b3b"></span>&lt;20%</div></div>`;
@@ -1251,6 +1253,7 @@ function execBind(C){
   const {R,results,cols}=C;
   document.querySelectorAll('[data-xp]').forEach(b=>b.onclick=()=>{R.xp=b.dataset.xp;C.re()});
   document.querySelectorAll('[data-xg]').forEach(b=>b.onclick=()=>{R.xg=b.dataset.xg;C.re()});
+  document.querySelectorAll('[data-exr]').forEach(tr=>tr.onclick=()=>manualDialog(+tr.dataset.exr));
   const pr=$('#xPrint');if(pr)pr.onclick=()=>{document.body.classList.add('xprn');setTimeout(()=>{window.print();document.body.classList.remove('xprn')},50)};
   const cf=$('#xCfg');if(cf)cf.onclick=()=>{
     $('#dlgT').textContent='Configurar resumen gerencial';
@@ -1615,8 +1618,8 @@ function renderT4i(GM){
   else if(R.pmode==='month'&&R.month){const [yy,mm]=R.month.split('-').map(Number);win={from:Date.UTC(yy,mm-1,1),to:Date.UTC(yy,mm,1)-1};plabel='mes '+R.month}
   else if(R.pmode==='range'){const a=Date.parse(R.d1+'T00:00:00Z'),b=Date.parse(R.d2+'T00:00:00Z');if(!isNaN(a)&&!isNaN(b)){win={from:Math.min(a,b),to:Math.max(a,b)+DAY-1};plabel=R.d1+' → '+R.d2}}
   const regs=[...new Set([...S.master.values()].map(m=>m.reg).filter(Boolean).map(String))].sort((a,b)=>{const o=['COSTA','SIERRA','ORIENTE'];const i=o.indexOf(a),j=o.indexOf(b);return (i<0?9:i)-(j<0?9:j)||a.localeCompare(b)});
-  let results=Bs.map(B=>({B,res:compute(B,{win,univ:R.univ,reg:R.reg,cad:R.cad,ecm:R.ecm})}));
-  const cadCnt=new Map();(cadArr(R.cad).length?Bs.map(B=>compute(B,{win,univ:R.univ,reg:R.reg,ecm:R.ecm})):results.map(x=>x.res)).forEach(res=>res.rows.forEach(r=>{const k=r.m.cad||'';cadCnt.set(k,(cadCnt.get(k)||0)+1)}));
+  let results=Bs.map(B=>({B,res:compute(B,{win,univ:R.univ,reg:R.reg,cad:R.cad,ecm:R.ecm,amb:GM?'ger':'rep'})}));
+  const cadCnt=new Map();(cadArr(R.cad).length?Bs.map(B=>compute(B,{win,univ:R.univ,reg:R.reg,ecm:R.ecm,amb:GM?'ger':'rep'})):results.map(x=>x.res)).forEach(res=>res.rows.forEach(r=>{const k=r.m.cad||'';cadCnt.set(k,(cadCnt.get(k)||0)+1)}));
   const cads=[...cadCnt].sort((a,b)=>b[1]-a[1]).map(x=>x[0]).filter(Boolean);
   results.forEach(x=>{x.empty=!x.res.rows.some(r=>r.nrec>0)});
   const emptyNames=results.filter(x=>x.empty).map(x=>bname(x.B.name));
@@ -1746,7 +1749,7 @@ function renderT4i(GM){
   if(multi)thead=r1+r3;
   else thead=`<tr>${fixedH.map((t,i)=>sortTh(`<th${fixedK[i]==='_name'?' class="stk"':''}>${t}</th>`,fixedK[i])).join('')}${r3.slice(4,-5)}</tr>`;
   S.tips=[];const addTip=h=>{S.tips.push(h);return S.tips.length-1};
-  S.edits=[];S.edCols=cols;S.edRes=results;S.edWin=win;const addEd=(r,col)=>{S.edits.push({r,k:col.k,uid:col.f?col.f.uid:null});return S.edits.length-1};
+  S.edAmb=GM?'ger':'rep';S.edits=[];S.edCols=cols;S.edRes=results;S.edWin=win;const addEd=(r,col)=>{S.edits.push({r,k:col.k,uid:col.f?col.f.uid:null});return S.edits.length-1};
   const tipLocal=(r,col,c,txt)=>{const i=c.info,p=r.per[col.k];
     let t=`<div class="tt-h">${esc(col.c.label)}</div><div class="tt-s">${esc(r.name)} · ${esc(r.cad)}</div><div class="tt-v">${txt}</div>`;
     if(c.rule)t+=`<div class="tt-r ${c.status==='ok'?'ok':c.status==='fail'?'bad':''}">Regla: ${esc(ruleText(c.rule,col.c.type))} → ${c.status==='ok'?'cumple':c.status==='fail'?'no cumple':'sin dato'}</div>`;
