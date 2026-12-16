@@ -1711,12 +1711,12 @@ function renderT4i(GM){
   if(!R.bases||!R.bases.length){const d=R.base&&S.bases[R.base]?R.base:names.find(n=>S.bases[n].recs.length&&S.bases[n].tsMax===Math.max(...names.map(x=>S.bases[x].tsMax||0)))||names[0];R.bases=[d]}
   R.bases=R.bases.filter(n=>S.bases[n]&&isOn(n));if(!R.bases.length)R.bases=[names[0]];
   const Bs=R.bases.map(n=>S.bases[n]);
-  const weeks=[...new Set(Bs.flatMap(B=>B.weeks))].sort((a,b)=>a-b);const lastW=weeks.length?weeks[weeks.length-1]:null;
+  const weeks=[...new Set(Bs.flatMap(B=>B.weeks).concat([R.wk,R.wk2].filter(w=>w!=null)))].sort((a,b)=>a-b);const lastW=weeks.length?Math.max(...Bs.flatMap(B=>B.weeks).concat(weeks.length?[]:[0])):null;
   if(R.pmode==null)R.pmode='week';
-  if(R.wk==null||!weeks.includes(R.wk))R.wk=lastW;
-  if(R.wk2==null||!weeks.includes(R.wk2))R.wk2=lastW;
-  const months=[...new Set(Bs.flatMap(B=>B.recs.map(r=>new Date(r.ts).toISOString().slice(0,7))))].sort();
-  if(!R.month||!months.includes(R.month))R.month=months[months.length-1]||'';
+  if(R.wk==null)R.wk=lastW;
+  if(R.wk2==null)R.wk2=lastW;
+  const months=[...new Set(Bs.flatMap(B=>B.recs.map(r=>new Date(r.ts).toISOString().slice(0,7))).concat(R.month?[R.month]:[]))].sort();
+  if(!R.month)R.month=months[months.length-1]||'';
   const tmin=Math.min(...Bs.map(B=>B.tsMin??Infinity)),tmax=Math.max(...Bs.map(B=>B.tsMax??0));
   if(!R.d1)R.d1=dstr(tmin);if(!R.d2)R.d2=dstr(tmax);
   let win=null,plabel='todo el periodo';
@@ -1986,7 +1986,7 @@ function renderT4i(GM){
   {let top=0;document.querySelectorAll('#rtab thead tr').forEach(tr=>{tr.querySelectorAll('th').forEach(th=>th.style.top=top+'px');top+=tr.offsetHeight})}
   const re=()=>rerender();
   if(GM)execBind(XC);
-  $('#rBases').querySelectorAll('input').forEach(i=>i.onchange=()=>{const sel=[...$('#rBases').querySelectorAll('input:checked')].map(x=>x.value);if(!sel.length){i.checked=true;return}R.bases=sel;R.wk=null;R.wk2=null;R.month=null;R.d1=null;R.d2=null;R.cad='';re()});
+  $('#rBases').querySelectorAll('input').forEach(i=>i.onchange=()=>{const sel=[...$('#rBases').querySelectorAll('input:checked')].map(x=>x.value);if(!sel.length){i.checked=true;return}R.bases=sel;re()});
   $(BODY).querySelectorAll('[data-v]').forEach(b=>b.onclick=()=>{const v=b.dataset.v;if(v!=='loc'){R.cad=[];if(R.dEcm){R.ecm=[];R.dEcm=false}}R.view=v;re()});
   $(BODY).querySelectorAll('[data-fx]').forEach(b=>b.onclick=()=>{const o=Object.assign({},FXH);o[b.dataset.fx]=!o[b.dataset.fx];try{localStorage.setItem('rpt_fixhide',JSON.stringify(o))}catch(e){}re()});
   $('#rCmp').onchange=e=>{R.cmp=e.target.checked;re()};
