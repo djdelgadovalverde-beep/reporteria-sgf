@@ -580,7 +580,7 @@ function compute(B,opt){
         if(!r0)r0=recs[recs.length-1];
         const lnk=[],photos=[];
         for(const {g,c:gc} of linked[f.uid]){
-          if(gc.type==='foto'){for(let q=recs.length-1;q>=0&&photos.length<8;q--){const u=recs[q].row[g.i];if(isUrl(u)&&!photos.some(x=>x.url===u.trim()))photos.push({label:gc.label,url:u.trim(),ts:recs[q].ts})}}
+          if(gc.type==='foto'){for(let q=recs.length-1;q>=0&&photos.length<16;q--){const u=recs[q].row[g.i];if(isUrl(u))for(const one of String(u).split(/[\s,;|]+(?=https?:\/\/)/i)){const url=one.trim().replace(/[,;]+$/,'');if(isUrl(url)&&photos.length<16&&!photos.some(x=>x.url===url))photos.push({label:gc.label,url,ts:recs[q].ts})}}}
           else{for(let q=recs.length-1;q>=0;q--){const v=recs[q].row[g.i];if(v!=null&&v!==''&&!isUrl(v)){lnk.push({label:gc.label,val:String(v).trim(),ts:recs[q].ts});break}}}
         }
         info={ts:r0.ts,id:r0.id,emp:r0.emp,n:recs.length,links:lnk,photos};
@@ -1914,7 +1914,7 @@ function renderT4i(GM){
       const cls=raw==null?'c-na':c.status==='ok'?'c-ok':c.status==='fail'?'c-bad':'c-none';
       let cm='';if(CMP){const r0=U0.get(r.pid),q0=r0?rv(r0,col):null,raw0=q0?q0.raw:null;const t0=raw0==null?'–':cf.type==='sino'?(raw0===1?'SI':raw0===0?'NO':fmt(raw0*100)+'%'):cf.type==='numero'?fmt(raw0):esc(String(raw0).slice(0,24));
         cm=`<span class="cmp">ant. ${t0}${typeof raw==='number'&&typeof raw0==='number'?cmpTrend(raw-raw0,false):''}</span>`}
-      return`<td class="cc${canEdit()?' ed-c':''}${c.man?' man-c':''}"${bl(col)} data-ti="${addTip(tipLocal(r,col,c,txt))}" data-ed="${addEd(r,col)}"><span class="cell ${cls}">${c.man?'✎ ':''}${txt}</span>${cm}${c.photo?`<a class="ph" href="${esc(c.photo)}" target="_blank" rel="noopener" title="Ver foto">📷</a>`:''}</td>`}
+      return`<td class="cc${canEdit()?' ed-c':''}${c.man?' man-c':''}"${bl(col)} data-ti="${addTip(tipLocal(r,col,c,txt))}" data-ed="${addEd(r,col)}"><span class="cell ${cls}">${c.man?'✎ ':''}${txt}</span>${cm}${c.info&&c.info.photos.length?c.info.photos.slice(0,4).map((q,n)=>`<a class="ph" href="${esc(q.url)}" target="_blank" rel="noopener" title="${esc(q.label)}: foto ${n+1} de ${c.info.photos.length}">📷${c.info.photos.length>1?n+1:''}</a>`).join(''):c.photo?`<a class="ph" href="${esc(c.photo)}" target="_blank" rel="noopener" title="Ver foto">📷</a>`:''}</td>`}
     {let cm='';if(CMP){const r0=U0.get(r.pid),raw0=r0?rv(r0,col).raw:null;cm=`<span class="cmp">ant. ${raw0==null?'–':fmt(raw0)}${typeof raw==='number'&&typeof raw0==='number'?cmpTrend(raw-raw0,false):''}</span>`}
     return`<td class="num"${bl(col)}>${raw==null?'–':fmt(raw)}${cm}</td>`}};
   const txtOf=(r,col)=>{const p=r.per[col.k];if(!p)return'';const {raw}=rv(r,col);if(raw==null)return'';if(col.kind==='field'&&col.c.type==='sino')return raw===1?'SI':'NO';return String(raw)};
