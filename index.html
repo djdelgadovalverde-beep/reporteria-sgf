@@ -99,6 +99,7 @@ th[data-sort]{cursor:pointer}th[data-sort]:hover{background:#e3eeee}details.lk s
 .mpl{max-height:46vh;overflow:auto;display:grid;grid-template-columns:repeat(auto-fill,minmax(210px,1fr));gap:4px}.mpi{display:flex;align-items:center;gap:7px;padding:6px 8px;border:1px solid var(--line,#dde2e8);border-radius:8px;cursor:pointer;color:var(--ink)}.mpi.on{background:var(--acc2);border-color:var(--acc)}.mpi span{flex:1}.mpi small{color:var(--mut)}.mpc{cursor:pointer}
 .cmp{display:block;font-size:10.5px;font-weight:500;color:var(--mut);white-space:nowrap}.cmp .up,.cmp b.up{color:#1b7f46}.cmp b.dn{color:#c0392b}
 .note{margin-top:3px;max-width:340px;white-space:normal}.note .pill{background:#eef2f7;color:#415064}.notePh{display:flex;flex-wrap:wrap;gap:6px;margin-top:4px}.notePh a{display:block;width:92px;text-decoration:none;color:var(--mut)}.notePh img{width:92px;height:70px;object-fit:cover;border-radius:6px;background:#eef1f5;display:block}.notePh small{display:block;font-size:10px;line-height:1.2}.notePh .xno{height:70px;width:92px}
+.tip.tipbox{position:static!important;display:block!important;max-width:none!important;width:auto!important;box-shadow:none!important;border:1px solid var(--line);border-radius:8px;padding:10px;margin:0 0 10px;background:#f8fafc;opacity:1!important;transform:none!important}
 .xwrap{padding:12px}.xnav{gap:6px;margin-bottom:10px}.xnav .b.on{background:var(--acc);color:#fff}
 .xpage{display:none}.xpage.on{display:block}
 .xsec{margin-bottom:18px;break-inside:avoid}.xhd{color:#fff;border-radius:8px;padding:10px 14px;display:flex;flex-wrap:wrap;gap:4px 14px;align-items:baseline;margin-bottom:10px}
@@ -1013,7 +1014,8 @@ function manualDialog(i){
       :`<input data-mu="${esc(col.f.uid)}" type="${t==='numero'?'number':'text'}" step="any" placeholder="sin cambio" style="width:110px">`;
     return`<tr${col.f.uid===ed.uid?' style="background:#eef6ff"':''}><td>${esc(col.label)}${noteH(c)}</td><td class="num">${c?manTxt(c.sval,t):'–'}</td><td class="num"${c&&c.man&&!hideMan?' style="background:#fff1a8"':''}>${c&&c.man&&!hideMan?esc(c.man.val??'')+`<div class="small mut">${esc(c.man.dt)}${c.man.by_name?' · '+esc(c.man.by_name):''}</div>`:''}</td><td>${ro?'':inp}</td></tr>`}).join('');
   $('#dlgT').textContent=(ro?'Detalle · ':'Registrar valor manual · ')+r.name;
-  $('#dlgB').innerHTML=`<div class="small mut" style="margin-bottom:8px">${esc(r.m.code||'')} · ${esc(r.cad)} · campaña <b>${esc(bname(B.name))}</b></div>
+  const tcol=cols.find(c=>c.f.uid===ed.uid)||cols[0],tcell=p&&tcol?p.cells[tcol.j]:null;let tipH='';try{if(tcell&&S.tipFn)tipH=S.tipFn(r,tcol,tcell,tcell.val==null?'–':manTxt(tcell.val,tcol.c.type))}catch(e){}
+  $('#dlgB').innerHTML=`<div class="small mut" style="margin-bottom:8px">${esc(r.m.code||'')} · ${esc(r.cad)} · campaña <b>${esc(bname(B.name))}</b></div>${tipH?`<div class="tip tipbox"><div class="small mut" style="margin-bottom:4px">Información del dato seleccionado</div>${tipH.replace(/<div class="tt-m">Clic para registrar un valor manual<\/div>/,'')}</div>`:''}
    <table class="small"><tr><th>Columna</th><th>Encuesta</th><th>Manual vigente</th>${ro?'':'<th>Nuevo valor</th>'}</tr>${rowsH}</table>
    ${ro?'<p class="small mut">Este acceso es solo de consulta: no puede registrar valores.</p>':`<div class="row" style="margin-top:10px"><label>Fecha a la que aplica<input type="date" id="muDt" value="${dflt}" ${win?`min="${dstr(win.from)}" max="${dstr(win.to)}"`:''}></label><label>Registrado por<input type="text" id="muBy" value="${esc(who)}" maxlength="100" placeholder="tu nombre" style="width:180px"></label></div>
    <label style="display:block;margin-top:8px">Observación<textarea id="muObs" maxlength="1000" rows="3" style="width:100%" placeholder="Motivo del ajuste"></textarea></label>
@@ -1894,6 +1896,7 @@ function renderT4i(GM){
     if(!GV&&canEdit())t+='<div class="tt-m">Clic para registrar un valor manual</div>';
     if(p&&p.asg){const a=Object.entries(p.asg).map(([k,v])=>`${esc(k.split(' ·')[0])}: ${fmt(v)}`).join(' · ');t+=`<div class="tt-l"><b>Asignado:</b> ${a}</div>`}
     return t};
+  S.tipFn=tipLocal;
   const nodataTd=`<td class="mut" style="text-align:center;${multi?'border-left:2px solid var(--acc2);':''}">No hay datos</td>`;
   const cell=(r,col,i)=>{
     const p=r.per[col.k];
