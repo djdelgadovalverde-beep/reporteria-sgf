@@ -997,10 +997,10 @@ function pickManual(list,recs,win){
 }
 const todayStr=()=>{const d=new Date();return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0')};
 const manTxt=(v,type)=>v==null?'–':type==='sino'?(v===1?'SI':v===0?'NO':fmt(v)):type==='numero'?fmt(v):String(v);
-function noteH(c){const i=c&&c.info;if(!i)return'<div class="small mut">Sin encuestas en el periodo</div>';
-  let h=`<div class="small mut" style="margin-top:3px">Encuesta ${esc(dstr(i.ts))} · ID ${esc(i.id)}${i.emp?' · '+esc(i.emp):''}${i.n>1?' · '+i.n+' enc.':''}</div>`;
-  (i.links||[]).forEach(l=>h+=`<div class="small note"><span class="pill">${esc(l.label)}</span> ${esc(String(l.val).slice(0,400))}</div>`);
-  if((i.photos||[]).length)h+=`<div class="small" style="margin-top:3px">📷 ${i.photos.map((q,n)=>`<a href="${esc(q.url)}" target="_blank" rel="noopener" title="${esc(q.label)} · ${esc(dstr(q.ts))}" style="color:var(--acc);font-weight:600;margin-right:8px">Foto ${n+1}</a>`).join('')}</div>`;
+function noteH(c,seen){const i=c&&c.info;if(!i)return'';let h='';
+  (i.links||[]).forEach(l=>{const k='L|'+l.label+'|'+l.val;if(seen.has(k))return;seen.add(k);h+=`<div class="small note"><span class="pill">${esc(l.label)}</span> ${esc(String(l.val).slice(0,400))}</div>`});
+  const ph=(i.photos||[]).filter(q=>{const k='P|'+q.url;if(seen.has(k))return false;seen.add(k);return true});
+  if(ph.length)h+=`<div class="small" style="margin-top:3px">📷 ${ph.map(q=>`<a href="${esc(q.url)}" target="_blank" rel="noopener" title="${esc(q.label)} · ${esc(dstr(q.ts))}" style="color:var(--acc);font-weight:600;margin-right:8px">Foto ${++seen.n}</a>`).join('')}</div>`;
   return h}
 function manualDialog(i){
   const ed=S.edits[i];if(!ed)return;const res=S.edRes[ed.k];if(!res)return;const B=res.B,r=ed.r,p=r.per[ed.k];
@@ -1009,12 +1009,14 @@ function manualDialog(i){
   const win=S.edWin,ro=!canEdit(),hideMan=S.edAmb==='ger'&&S.role!=='admin';
   let dflt=todayStr();if(win){const t=dayOf(dflt);if(t<win.from||t>win.to)dflt=dstr(Math.min(win.to,dayOf(todayStr())))}
   const who=(()=>{try{return localStorage.getItem('rpt_by_name')||''}catch(e){return''}})();
+  const tcol=cols.find(c=>c.f.uid===ed.uid)||cols[0],tcell=p&&tcol?p.cells[tcol.j]:null;let tipH='';try{if(tcell&&S.tipFn)tipH=S.tipFn(r,tcol,tcell,tcell.val==null?'–':manTxt(tcell.val,tcol.c.type))}catch(e){}
+  const seen=new Set();seen.n=0;{const ti=tcell&&tcell.info;if(ti){(ti.links||[]).forEach(l=>seen.add('L|'+l.label+'|'+l.val));(ti.photos||[]).forEach(q=>{seen.add('P|'+q.url);seen.n++})}}
   const rowsH=cols.map(col=>{const c=p?p.cells[col.j]:null;const t=col.c.type;
     const inp=t==='sino'?`<select data-mu="${esc(col.f.uid)}"><option value="">— sin cambio —</option><option>SI</option><option>NO</option></select>`
       :`<input data-mu="${esc(col.f.uid)}" type="${t==='numero'?'number':'text'}" step="any" placeholder="sin cambio" style="width:110px">`;
-    return`<tr${col.f.uid===ed.uid?' style="background:#eef6ff"':''}><td>${esc(col.label)}${noteH(c)}</td><td class="num">${c?manTxt(c.sval,t):'–'}</td><td class="num"${c&&c.man&&!hideMan?' style="background:#fff1a8"':''}>${c&&c.man&&!hideMan?esc(c.man.val??'')+`<div class="small mut">${esc(c.man.dt)}${c.man.by_name?' · '+esc(c.man.by_name):''}</div>`:''}</td><td>${ro?'':inp}</td></tr>`}).join('');
+    return`<tr${col.f.uid===ed.uid?' style="background:#eef6ff"':''}><td>${esc(col.label)}${noteH(c,seen)}</td><td class="num">${c?manTxt(c.sval,t):'–'}</td><td class="num"${c&&c.man&&!hideMan?' style="background:#fff1a8"':''}>${c&&c.man&&!hideMan?esc(c.man.val??'')+`<div class="small mut">${esc(c.man.dt)}${c.man.by_name?' · '+esc(c.man.by_name):''}</div>`:''}</td><td>${ro?'':inp}</td></tr>`}).join('');
   $('#dlgT').textContent=(ro?'Detalle · ':'Registrar valor manual · ')+r.name;
-  const tcol=cols.find(c=>c.f.uid===ed.uid)||cols[0],tcell=p&&tcol?p.cells[tcol.j]:null;let tipH='';try{if(tcell&&S.tipFn)tipH=S.tipFn(r,tcol,tcell,tcell.val==null?'–':manTxt(tcell.val,tcol.c.type))}catch(e){}
+  
   $('#dlgB').innerHTML=`<div class="small mut" style="margin-bottom:8px">${esc(r.m.code||'')} · ${esc(r.cad)} · campaña <b>${esc(bname(B.name))}</b></div>${tipH?`<div class="tip tipbox"><div class="small mut" style="margin-bottom:4px">Información del dato seleccionado</div>${tipH.replace(/<div class="tt-m">Clic para registrar un valor manual<\/div>/,'')}</div>`:''}
    <table class="small"><tr><th>Columna</th><th>Encuesta</th><th>Manual vigente</th>${ro?'':'<th>Nuevo valor</th>'}</tr>${rowsH}</table>
    ${ro?'<p class="small mut">Este acceso es solo de consulta: no puede registrar valores.</p>':`<div class="row" style="margin-top:10px"><label>Fecha a la que aplica<input type="date" id="muDt" value="${dflt}" ${win?`min="${dstr(win.from)}" max="${dstr(win.to)}"`:''}></label><label>Registrado por<input type="text" id="muBy" value="${esc(who)}" maxlength="100" placeholder="tu nombre" style="width:180px"></label></div>
