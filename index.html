@@ -589,6 +589,9 @@ function compute(B,opt){
     const last=inWk.length?inWk[inWk.length-1].ts:null;
     out.push({pid,m,ecm:m.ecm||'',name:m.name,cad:cad||'(sin cadena)',reg,ciu:m.ciu,nrec:inWk.length,nman,last,cells,asg});
   }
+  const df=opt.nodf?null:dfGet(B.name);
+  if(df){const fi=new Map(fields.map((z,j)=>[z.f.uid,j]));const cs=df.conds.filter(cd=>fi.has(cd.uid));
+    if(cs.length)return{fields,rows:out.filter(r=>{const ev=cd=>{const j=fi.get(cd.uid);return dfPass(r.cells[j],fields[j].c.type,cd)};return df.mode==='any'?cs.some(ev):cs.every(ev)}),links,useAsg}}
   return{fields,rows:out,links,useAsg};
 }
 
@@ -688,6 +691,7 @@ function renderT2(){
     h+=`<tr style="background:#fdf8ea"><td class="cc"><input type="checkbox" data-ly2="${esc('c:'+cc.id)}" ${((S.cfg.layout||{})[B.name]||{hide:{}}).hide&&((S.cfg.layout||{})[B.name]||{hide:{}}).hide['c:'+cc.id]?'':'checked'}></td><td><b>ƒ ${esc(cc.label)}</b><span class="sub1">columna calculada</span></td><td><span class="pill t-num">calculada</span></td><td></td><td class="small"><code>${esc(cc.expr.replace(/\{[^}]+\}/g,'□'))}</code> ${cc.fmt==='sino'?'→ SI/NO':''}</td><td></td><td></td><td></td><td><select data-ct="${esc(cc.id)}">${opts.map(([v,l])=>`<option value="${v}" ${(cc.tot||'auto')===v?'selected':''}>${l}</option>`).join('')}</select></td><td></td></tr>`}
   h+=`</table></div></div>`;
   $('#fieldPane').innerHTML=h;
+  {const dc=document.createElement('div');dc.className='card';dc.id='dfCard';$('#fieldPane').insertBefore(dc,$('#fieldPane').firstChild);renderDF(B,dc)}
   $('#fieldPane').querySelectorAll('[data-ct]').forEach(el=>el.onchange=()=>{const cc=S.cfg.calcs.find(x=>x.id===el.dataset.ct);if(cc){cc.tot=el.value;saveCfg();renderT2()}});
   $('#fieldPane').querySelectorAll('[data-ly2]').forEach(el=>el.onchange=()=>{const it=layoutItems(B).find(x=>x.id===el.dataset.ly2);if(it){setItemShow(B,it,el.checked);renderT2()}});
   $('#fieldPane').querySelectorAll('[data-ly]').forEach(el=>el.onchange=()=>{const it=layoutItems(B).find(x=>x.id===el.dataset.ly);if(it){setItemShow(B,it,el.checked);renderT2()}});
@@ -1390,6 +1394,39 @@ function multiPick(title,items,cur,done){
   $('#mpAll').onclick=()=>{vis().forEach(([i,it])=>sel.add(it.v));draw()};$('#mpDel').onclick=()=>{vis().forEach(([i,it])=>sel.delete(it.v));draw()};$('#mpNone').onclick=()=>{sel.clear();draw()};
   $('#mpOk').onclick=()=>{dlg.close();done(items.filter(it=>sel.has(it.v)).map(it=>it.v))};
   dlg.showModal();setTimeout(()=>$('#mpQ').focus(),50)}
+
+/* ---------- filtro por datos de una columna (Campos y reglas) ---------- */
+const DFOPS=[['in','es alguno de (selección)',2],['nin','no es ninguno de (excluir)',2],['has','contiene el texto',1],['nhas','no contiene el texto',1],['ge','es mayor o igual a',1],['le','es menor o igual a',1],['empty','está vacío / sin dato',0],['filled','tiene dato',0]];
+function dfGet(base){const d=(S.cfg.dfilt||{})[base];return d&&d.conds&&d.conds.length?d:null}
+function dfTxt(type,v){return v==null?'':type==='sino'?(v===1?'SI':v===0?'NO':String(v)):String(v)}
+function dfPass(cell,type,cd){const v=cell?cell.val:null,t=dfTxt(type,v);
+  switch(cd.op){case'in':return!(cd.vals||[]).length||cd.vals.includes(t);case'nin':return!(cd.vals||[]).includes(t);
+    case'has':return norm(t).includes(norm(cd.v1||''));case'nhas':return!norm(t).includes(norm(cd.v1||''));
+    case'ge':return v!=null&&!isNaN(+v)&&+v>=+cd.v1;case'le':return v!=null&&!isNaN(+v)&&+v<=+cd.v1;
+    case'empty':return t==='';case'filled':return t!=='';default:return true}}
+function dfValues(B,uid){const r=compute(B,{win:null,univ:'resp',nodf:true,amb:'rep'});const j=r.fields.findIndex(z=>z.f.uid===uid);if(j<0)return[];
+  const type=r.fields[j].c.type,m=new Map();r.rows.forEach(x=>{const t=dfTxt(type,x.cells[j]?x.cells[j].val:null);m.set(t,(m.get(t)||0)+1)});
+  return[...m].sort((a,b)=>b[1]-a[1]).map(([v,n])=>({v,label:v===''?'(sin dato)':v,n}))}
+function renderDF(B,host){
+  S.cfg.dfilt=S.cfg.dfilt||{};const d=S.cfg.dfilt[B.name]||{mode:'all',conds:[]};
+  const fl=showFields(B).map(f=>({f,c:fieldCfg(f)}));
+  const all=compute(B,{win:null,univ:'resp',nodf:true,amb:'rep'}).rows.length,kept=compute(B,{win:null,univ:'resp',amb:'rep'}).rows.length;
+  const save=()=>{if(!d.conds.length)delete S.cfg.dfilt[B.name];saveCfg();renderT2();renderT4()};
+  host.innerHTML=`<h2 style="margin:0 0 4px">Mostrar solo datos filtrados por columna</h2><p class="small mut" style="margin:0 0 8px">Limita qué locales de esta campaña entran al reporte según el valor de una columna: elige varios valores, o usa un filtro avanzado para incluir o excluir. Aplica a todos los accesos.</p>
+  ${d.conds.length?`<div class="row"><label>Combinar condiciones<select id="dfM"><option value="all" ${d.mode!=='any'?'selected':''}>Cumplir TODAS (Y)</option><option value="any" ${d.mode==='any'?'selected':''}>Cumplir ALGUNA (O)</option></select></label><span class="small mut" style="align-self:flex-end">${fmt(kept)} de ${fmt(all)} locales con encuesta quedan visibles</span></div>`:''}
+  ${d.conds.map((cd,i)=>{const op=DFOPS.find(o=>o[0]===cd.op)||DFOPS[0],nv=op[2];
+    return`<div class="rule" data-i="${i}"><div class="r"><label>Columna<select data-a="uid" style="max-width:300px">${fl.map(x=>`<option value="${esc(x.f.uid)}" ${cd.uid===x.f.uid?'selected':''}>${esc(x.c.label)}</option>`).join('')}</select></label>
+     <label>Condición<select data-a="op">${DFOPS.map(o=>`<option value="${o[0]}" ${cd.op===o[0]?'selected':''}>${o[1]}</option>`).join('')}</select></label>
+     ${nv===2?`<button class="b" data-pick="${i}">Elegir valores (${(cd.vals||[]).length}) ▾</button>`:nv===1?`<label>Valor<input data-a="v1" type="${cd.op==='ge'||cd.op==='le'?'number':'text'}" step="any" value="${esc(cd.v1??'')}" style="width:140px"></label>`:''}
+     <button class="lnk" data-del="${i}">Quitar</button></div></div>`}).join('')}
+  <div class="row" style="margin-top:6px"><button class="b" id="dfAdd">＋ Agregar condición</button>${d.conds.length?'<button class="lnk" id="dfClr">Quitar todo el filtro</button>':''}</div>`;
+  host.querySelectorAll('[data-a]').forEach(el=>el.onchange=()=>{const cd=d.conds[+el.closest('.rule').dataset.i];const k=el.dataset.a;cd[k]=el.value;if(k==='uid'){cd.vals=[]}if(k==='op'&&(DFOPS.find(o=>o[0]===cd.op)||[])[2]!==2)cd.vals=cd.vals||[];save()});
+  host.querySelectorAll('[data-del]').forEach(b=>b.onclick=()=>{d.conds.splice(+b.dataset.del,1);save()});
+  host.querySelectorAll('[data-pick]').forEach(b=>b.onclick=()=>{const cd=d.conds[+b.dataset.pick];multiPick((fl.find(x=>x.f.uid===cd.uid)||{c:{label:'columna'}}).c.label,dfValues(B,cd.uid),cd.vals||[],v=>{cd.vals=v;save()})});
+  if($('#dfM'))$('#dfM').onchange=e=>{d.mode=e.target.value;save()};
+  $('#dfAdd').onclick=()=>{if(!fl.length){alert('Esta campaña no tiene columnas visibles');return}d.conds.push({uid:fl[0].f.uid,op:'in',vals:[],v1:''});S.cfg.dfilt[B.name]=d;save()};
+  if($('#dfClr'))$('#dfClr').onclick=()=>{d.conds=[];save()};
+}
 /* ---------- 7 · publicar y accesos (solo admin) ---------- */
 const chunkRows=(rows)=>{const out=[];let cur=[],sz=0;for(const r of rows){let x=r.length;while(x>0&&(r[x-1]===null||r[x-1]===''||r[x-1]===undefined))x--;const rr=r.slice(0,x);const l=JSON.stringify(rr).length;if(cur.length&&(sz+l>900000||cur.length>=1500)){out.push(cur);cur=[];sz=0}cur.push(rr);sz+=l}if(cur.length)out.push(cur);return out.length?out:[[]]};
 async function upsertCfg(key,value){await sb('rpt_config?on_conflict=key',{method:'POST',headers:{Prefer:'resolution=merge-duplicates,return=minimal'},body:JSON.stringify({key,value,updated_at:new Date().toISOString()})})}
