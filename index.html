@@ -1000,7 +1000,7 @@ const manTxt=(v,type)=>v==null?'–':type==='sino'?(v===1?'SI':v===0?'NO':fmt(v)
 function noteH(c){const i=c&&c.info;if(!i)return'<div class="small mut">Sin encuestas en el periodo</div>';
   let h=`<div class="small mut" style="margin-top:3px">Encuesta ${esc(dstr(i.ts))} · ID ${esc(i.id)}${i.emp?' · '+esc(i.emp):''}${i.n>1?' · '+i.n+' enc.':''}</div>`;
   (i.links||[]).forEach(l=>h+=`<div class="small note"><span class="pill">${esc(l.label)}</span> ${esc(String(l.val).slice(0,400))}</div>`);
-  if((i.photos||[]).length)h+=`<div class="notePh">${i.photos.map((q,n)=>`<a href="${esc(q.url)}" target="_blank" rel="noopener" title="${esc(q.label)} · ${esc(dstr(q.ts))}"><img loading="lazy" src="${esc(q.url)}" alt="" onerror="this.replaceWith(Object.assign(document.createElement('span'),{className:'xno',textContent:'📷 Foto ${n+1}'}))"><small>${esc(q.label)}</small></a>`).join('')}</div>`;
+  if((i.photos||[]).length)h+=`<div class="small" style="margin-top:3px">📷 ${i.photos.map((q,n)=>`<a href="${esc(q.url)}" target="_blank" rel="noopener" title="${esc(q.label)} · ${esc(dstr(q.ts))}" style="color:var(--acc);font-weight:600;margin-right:8px">Foto ${n+1}</a>`).join('')}</div>`;
   return h}
 function manualDialog(i){
   const ed=S.edits[i];if(!ed)return;const res=S.edRes[ed.k];if(!res)return;const B=res.B,r=ed.r,p=r.per[ed.k];
