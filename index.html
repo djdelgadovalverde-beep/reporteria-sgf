@@ -100,6 +100,7 @@ th[data-sort]{cursor:pointer}th[data-sort]:hover{background:#e3eeee}details.lk s
 .cmp{display:block;font-size:10.5px;font-weight:500;color:var(--mut);white-space:nowrap}.cmp .up,.cmp b.up{color:#1b7f46}.cmp b.dn{color:#c0392b}
 .note{margin-top:3px;max-width:340px;white-space:normal}.note .pill{background:#eef2f7;color:#415064}.notePh{display:flex;flex-wrap:wrap;gap:6px;margin-top:4px}.notePh a{display:block;width:92px;text-decoration:none;color:var(--mut)}.notePh img{width:92px;height:70px;object-fit:cover;border-radius:6px;background:#eef1f5;display:block}.notePh small{display:block;font-size:10px;line-height:1.2}.notePh .xno{height:70px;width:92px}
 .tip.tipbox{position:static!important;display:block!important;max-width:none!important;width:auto!important;box-shadow:none!important;border:1px solid var(--line);border-radius:8px;padding:10px;margin:0 0 10px;background:#f8fafc;opacity:1!important;transform:none!important}
+.phl{display:grid;grid-template-columns:repeat(auto-fill,minmax(180px,1fr));gap:8px}.phl a.b{display:block;text-decoration:none;text-align:left;padding:10px}.phl small{display:block;color:var(--mut);font-size:11px;margin-top:2px;font-weight:400}.phb{border:0;background:none;cursor:pointer;padding:0 2px;font:inherit}
 .xwrap{padding:12px}.xnav{gap:6px;margin-bottom:10px}.xnav .b.on{background:var(--acc);color:#fff}
 .xpage{display:none}.xpage.on{display:block}
 .xsec{margin-bottom:18px;break-inside:avoid}.xhd{color:#fff;border-radius:8px;padding:10px 14px;display:flex;flex-wrap:wrap;gap:4px 14px;align-items:baseline;margin-bottom:10px}
@@ -997,6 +998,10 @@ function pickManual(list,recs,win){
 }
 const todayStr=()=>{const d=new Date();return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0')};
 const manTxt=(v,type)=>v==null?'–':type==='sino'?(v===1?'SI':v===0?'NO':fmt(v)):type==='numero'?fmt(v):String(v);
+function phModal(g){if(!g)return;
+  $('#dlgT').textContent='Fotos · '+g.t;
+  $('#dlgB').innerHTML=`<p class="small mut" style="margin:0 0 8px">${g.p.length} fotos. Haz clic en una para abrirla.</p><div class="phl">${g.p.map((q,n)=>`<a class="b" href="${esc(q.url)}" target="_blank" rel="noopener">📷 Foto ${n+1}<small>${esc(q.label)} · ${esc(dstr(q.ts))}</small></a>`).join('')}</div>`;
+  $('#dlgF').innerHTML='<button class="b pri" onclick="dlg.close()">Cerrar</button>';dlg.showModal()}
 function noteH(c,seen){const i=c&&c.info;if(!i)return'';let h='';
   (i.links||[]).forEach(l=>{const k='L|'+l.label+'|'+l.val;if(seen.has(k))return;seen.add(k);h+=`<div class="small note"><span class="pill">${esc(l.label)}</span> ${esc(String(l.val).slice(0,400))}</div>`});
   const ph=(i.photos||[]).filter(q=>{const k='P|'+q.url;if(seen.has(k))return false;seen.add(k);return true});
@@ -1885,7 +1890,7 @@ function renderT4i(GM){
   let thead;
   if(multi)thead=r1+r3;
   else thead=`<tr>${fixedH.map((t,i)=>sortTh(`<th${fixedK[i]==='_name'?' class="stk"':''}>${t}</th>`,fixedK[i])).join('')}${r3.slice(4,-5)}</tr>`;
-  S.tips=[];const addTip=h=>{S.tips.push(h);return S.tips.length-1};
+  S.phs=[];S.tips=[];const addTip=h=>{S.tips.push(h);return S.tips.length-1};
   S.edAmb=GM?'ger':'rep';S.edits=[];S.edCols=cols;S.edRes=results;S.edWin=win;const addEd=(r,col)=>{S.edits.push({r,k:col.k,uid:col.f?col.f.uid:null});return S.edits.length-1};
   const tipLocal=(r,col,c,txt)=>{const i=c.info,p=r.per[col.k];
     let t=`<div class="tt-h">${esc(col.c.label)}</div><div class="tt-s">${esc(r.name)} · ${esc(r.cad)}</div><div class="tt-v">${txt}</div>`;
@@ -1914,7 +1919,7 @@ function renderT4i(GM){
       const cls=raw==null?'c-na':c.status==='ok'?'c-ok':c.status==='fail'?'c-bad':'c-none';
       let cm='';if(CMP){const r0=U0.get(r.pid),q0=r0?rv(r0,col):null,raw0=q0?q0.raw:null;const t0=raw0==null?'–':cf.type==='sino'?(raw0===1?'SI':raw0===0?'NO':fmt(raw0*100)+'%'):cf.type==='numero'?fmt(raw0):esc(String(raw0).slice(0,24));
         cm=`<span class="cmp">ant. ${t0}${typeof raw==='number'&&typeof raw0==='number'?cmpTrend(raw-raw0,false):''}</span>`}
-      return`<td class="cc${canEdit()?' ed-c':''}${c.man?' man-c':''}"${bl(col)} data-ti="${addTip(tipLocal(r,col,c,txt))}" data-ed="${addEd(r,col)}"><span class="cell ${cls}">${c.man?'✎ ':''}${txt}</span>${cm}${c.info&&c.info.photos.length?c.info.photos.slice(0,4).map((q,n)=>`<a class="ph" href="${esc(q.url)}" target="_blank" rel="noopener" title="${esc(q.label)}: foto ${n+1} de ${c.info.photos.length}">📷${c.info.photos.length>1?n+1:''}</a>`).join(''):c.photo?`<a class="ph" href="${esc(c.photo)}" target="_blank" rel="noopener" title="Ver foto">📷</a>`:''}</td>`}
+      return`<td class="cc${canEdit()?' ed-c':''}${c.man?' man-c':''}"${bl(col)} data-ti="${addTip(tipLocal(r,col,c,txt))}" data-ed="${addEd(r,col)}"><span class="cell ${cls}">${c.man?'✎ ':''}${txt}</span>${cm}${c.info&&c.info.photos.length>1?`<button class="ph phb" type="button" data-ph="${S.phs.push({t:r.name+' · '+col.c.label,p:c.info.photos})-1}" title="${c.info.photos.length} fotos: clic para verlas">📷</button>`:c.info&&c.info.photos.length===1?`<a class="ph" href="${esc(c.info.photos[0].url)}" target="_blank" rel="noopener" title="${esc(c.info.photos[0].label)}: ver foto">📷</a>`:c.photo?`<a class="ph" href="${esc(c.photo)}" target="_blank" rel="noopener" title="Ver foto">📷</a>`:''}</td>`}
     {let cm='';if(CMP){const r0=U0.get(r.pid),raw0=r0?rv(r0,col).raw:null;cm=`<span class="cmp">ant. ${raw0==null?'–':fmt(raw0)}${typeof raw==='number'&&typeof raw0==='number'?cmpTrend(raw-raw0,false):''}</span>`}
     return`<td class="num"${bl(col)}>${raw==null?'–':fmt(raw)}${cm}</td>`}};
   const txtOf=(r,col)=>{const p=r.per[col.k];if(!p)return'';const {raw}=rv(r,col);if(raw==null)return'';if(col.kind==='field'&&col.c.type==='sino')return raw===1?'SI':'NO';return String(raw)};
@@ -2021,6 +2026,7 @@ function renderT4i(GM){
   if($('#rCad'))$('#rCad').onclick=()=>multiPick('Cadena',cads.map(c=>({v:c,label:c,n:cadCnt.get(c)||0})),R.cad,v=>{R.cad=v;re()});
   if($('#rQ'))$('#rQ').onchange=e=>{R.q=e.target.value;re()};
   if($('#rBad'))$('#rBad').onchange=e=>{R.bad=e.target.checked;re()};
+  $(BODY).querySelectorAll('[data-ph]').forEach(b=>b.onclick=e=>{e.stopPropagation();phModal(S.phs[+b.dataset.ph])});
   if(canEdit())$(BODY).querySelectorAll('[data-ed]').forEach(td=>td.onclick=e=>{if(e.target.closest('a'))return;manualDialog(+td.dataset.ed)});
   $(BODY).querySelectorAll('[data-cad]').forEach(b=>b.onclick=()=>{if(R.view==='ecm'){R.ecm=[b.dataset.cad==='(sin ECM)'?'':b.dataset.cad];R.dEcm=true}else R.cad=[b.dataset.cad];R.view='loc';re()});
   $('#rCsv').onclick=()=>{
